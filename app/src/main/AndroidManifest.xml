@@ -52,6 +52,30 @@
                 android:resource="@xml/widget_stack_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.TrendingNpmWidgetReceiver"
+            android:exported="false"
+            android:label="Daily Trending npm">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_trending_npm_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RepoUpdatesWidgetReceiver"
+            android:exported="false"
+            android:label="Repository Updates">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_repo_updates_info" />
+        </receiver>
+
     </application>
 
 </manifest>

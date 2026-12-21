@@ -10,11 +10,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "dev.involvex"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.repopulse.kqvtmn"
+    applicationId = "dev.involvex.repopulse"
     minSdk = 24
     targetSdk = 37
     versionCode = 1

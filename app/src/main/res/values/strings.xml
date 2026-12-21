@@ -14,6 +14,8 @@
     <string name="action_back">Back</string>
     <string name="widget_pulse_description">Quick-glance CI health summary for watched repositories</string>
     <string name="widget_stack_description">Watched GitHub repositories and npm packages with latest status</string>
+    <string name="widget_trending_npm_description">Daily trending npm packages with version tags and weekly downloads</string>
+    <string name="widget_repo_updates_description">Recent repository updates, releases, and CI status changes</string>
     <string name="channel_ci_name">CI Alerts</string>
     <string name="channel_ci_desc">Notifications for GitHub Actions failures and recoveries</string>
     <string name="channel_release_name">Release Alerts</string>
