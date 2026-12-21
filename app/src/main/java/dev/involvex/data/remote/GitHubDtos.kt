@@ -33,7 +33,8 @@ data class GitHubReleaseDto(
     @Json(name = "tag_name") val tagName: String = "",
     @Json(name = "name") val name: String? = null,
     @Json(name = "body") val body: String? = null,
-    @Json(name = "published_at") val publishedAt: String? = null
+    @Json(name = "published_at") val publishedAt: String? = null,
+    @Json(name = "html_url") val htmlUrl: String? = null
 )
 
 @JsonClass(generateAdapter = true)

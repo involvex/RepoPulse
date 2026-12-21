@@ -41,7 +41,9 @@ data class NpmPackageDetailDto(
     @Json(name = "description") val description: String? = null,
     @Json(name = "dist-tags") val distTags: NpmDistTagsDto? = null,
     @Json(name = "keywords") val keywords: List<String>? = null,
-    @Json(name = "homepage") val homepage: String? = null
+    @Json(name = "homepage") val homepage: String? = null,
+    @Json(name = "license") val license: String? = null,
+    @Json(name = "readme") val readme: String? = null
 )
 
 @JsonClass(generateAdapter = true)

@@ -20,6 +20,13 @@ interface GitHubApiService {
         @Path("repo") repo: String
     ): Response<GitHubReleaseDto>
 
+    @GET("repos/{owner}/{repo}/releases")
+    suspend fun getReleases(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Query("per_page") perPage: Int = 10
+    ): Response<List<GitHubReleaseDto>>
+
     @GET("repos/{owner}/{repo}/actions/runs")
     suspend fun getWorkflowRuns(
         @Path("owner") owner: String,

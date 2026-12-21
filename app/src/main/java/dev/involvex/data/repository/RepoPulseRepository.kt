@@ -8,6 +8,7 @@ import dev.involvex.data.local.CiStatus
 import dev.involvex.data.local.DiscoverCacheEntity
 import dev.involvex.data.local.PendingWatchEntity
 import dev.involvex.data.local.PreferencesManager
+import dev.involvex.data.local.ReleaseNoteEntity
 import dev.involvex.data.local.RepoPulseDatabase
 import dev.involvex.data.local.SavedFilterEntity
 import dev.involvex.data.local.SourceType

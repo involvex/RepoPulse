@@ -12,9 +12,10 @@ import androidx.room.RoomDatabase
         AlertEventEntity::class,
         SavedFilterEntity::class,
         DiscoverCacheEntity::class,
-        PendingWatchEntity::class
+        PendingWatchEntity::class,
+        ReleaseNoteEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class RepoPulseDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class RepoPulseDatabase : RoomDatabase() {
     abstract fun savedFilterDao(): SavedFilterDao
     abstract fun discoverCacheDao(): DiscoverCacheDao
     abstract fun pendingWatchDao(): PendingWatchDao
+    abstract fun releaseNoteDao(): ReleaseNoteDao
 
     companion object {
         @Volatile

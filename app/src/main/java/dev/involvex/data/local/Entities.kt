@@ -128,3 +128,18 @@ data class PendingWatchEntity(
     val displayName: String,
     val queuedAt: Long
 )
+
+@Entity(
+    tableName = "release_notes",
+    indices = [Index("watchedItemId"), Index("publishedAt")]
+)
+data class ReleaseNoteEntity(
+    @PrimaryKey val id: String, // e.g. "gh:owner/repo:v1.2.0" or "npm:package:1.2.0"
+    val watchedItemId: String,
+    val version: String,
+    val title: String,
+    val bodyMarkdown: String,
+    val publishedAt: Long,
+    val htmlUrl: String,
+    val cachedAt: Long
+)

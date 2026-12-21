@@ -166,3 +166,27 @@ interface PendingWatchDao {
     @Query("DELETE FROM pending_watch_queue")
     suspend fun clearAll()
 }
+
+@Dao
+interface ReleaseNoteDao {
+    @Query("SELECT * FROM release_notes WHERE watchedItemId = :itemId ORDER BY publishedAt DESC")
+    fun observeNotesForItem(itemId: String): Flow<List<ReleaseNoteEntity>>
+
+    @Query("SELECT * FROM release_notes WHERE watchedItemId = :itemId ORDER BY publishedAt DESC")
+    suspend fun getNotesForItem(itemId: String): List<ReleaseNoteEntity>
+
+    @Query("SELECT * FROM release_notes WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ReleaseNoteEntity?
+
+    @Query("SELECT * FROM release_notes WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<ReleaseNoteEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(notes: List<ReleaseNoteEntity>)
+
+    @Query("DELETE FROM release_notes WHERE watchedItemId = :itemId")
+    suspend fun deleteForItem(itemId: String)
+
+    @Query("DELETE FROM release_notes")
+    suspend fun clearAll()
+}
