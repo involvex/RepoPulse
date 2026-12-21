@@ -116,6 +116,9 @@ class RepoPulseViewModel(
     val allRuns: StateFlow<List<WorkflowRunEntity>> = repository.allWorkflowRuns
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val syncWorkStatus: StateFlow<String> = SyncScheduler.observeSyncState(appContext)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "Scheduled")
+
     val watchlistState: StateFlow<WatchlistUiState> = combine(
         repository.watchedItems,
         repository.savedFilters,
@@ -518,6 +521,13 @@ class RepoPulseViewModel(
             repository.setPollInterval(minutes)
             SyncScheduler.schedulePeriodic(appContext, minutes)
             _snackbar.emit(if (minutes <= 0) "Background checks disabled" else "Checking every ${formatInterval(minutes)}")
+        }
+    }
+
+    fun triggerBackgroundSyncNow() {
+        SyncScheduler.enqueueOneTime(appContext)
+        viewModelScope.launch {
+            _snackbar.emit("Release & CI check queued with WorkManager")
         }
     }
 

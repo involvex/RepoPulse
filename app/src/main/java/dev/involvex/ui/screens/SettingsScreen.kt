@@ -66,6 +66,7 @@ fun SettingsScreen(
     trendingNpm: List<DiscoverCacheEntity>,
     recentAlerts: List<AlertEventEntity>,
     hasNotificationPermission: Boolean,
+    syncWorkStatus: String,
     isVerifyingToken: Boolean,
     tokenFeedback: String?,
     cacheSizeLabel: String,
@@ -74,6 +75,7 @@ fun SettingsScreen(
     onClearToken: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onPollIntervalChange: (Int) -> Unit,
+    onRunSyncNow: () -> Unit,
     onNotifyCiFailuresChange: (Boolean) -> Unit,
     onNotifyCiRecoveriesChange: (Boolean) -> Unit,
     onNotifyNewReleasesChange: (Boolean) -> Unit,
@@ -260,6 +262,23 @@ fun SettingsScreen(
                     checked = preferences.notifyNewReleases,
                     onCheckedChange = onNotifyNewReleasesChange
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Status: $syncWorkStatus",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onRunSyncNow,
+                        modifier = Modifier.testTag("settings_check_releases_now")
+                    ) {
+                        Text("Check Releases Now")
+                    }
+                }
             }
         }
 

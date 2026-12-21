@@ -169,6 +169,7 @@ private fun RepoPulseShell(
     val alerts by viewModel.alerts.collectAsStateWithLifecycle()
     val pendingWatches by viewModel.pendingWatches.collectAsStateWithLifecycle()
     val cachedTrendingNpm by viewModel.cachedTrendingNpm.collectAsStateWithLifecycle()
+    val syncWorkStatus by viewModel.syncWorkStatus.collectAsStateWithLifecycle()
     val watchedIds by viewModel.watchedIds.collectAsStateWithLifecycle()
 
     val discoverSource by viewModel.discoverSource.collectAsStateWithLifecycle()
@@ -490,6 +491,7 @@ private fun RepoPulseShell(
                             trendingNpm = cachedTrendingNpm,
                             recentAlerts = alerts,
                             hasNotificationPermission = hasNotifPermission,
+                            syncWorkStatus = syncWorkStatus,
                             isVerifyingToken = tokenVerifying,
                             tokenFeedback = tokenFeedback,
                             cacheSizeLabel = cacheSizeLabel,
@@ -502,6 +504,7 @@ private fun RepoPulseShell(
                                 }
                             },
                             onPollIntervalChange = { viewModel.setPollInterval(it) },
+                            onRunSyncNow = { viewModel.triggerBackgroundSyncNow() },
                             onNotifyCiFailuresChange = { viewModel.setNotifyCiFailures(it) },
                             onNotifyCiRecoveriesChange = { viewModel.setNotifyCiRecoveries(it) },
                             onNotifyNewReleasesChange = { viewModel.setNotifyNewReleases(it) },

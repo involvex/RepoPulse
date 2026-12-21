@@ -442,12 +442,22 @@ class RepoPulseRepository(
                 if (releaseDto != null && existing.latestVersion.isNotBlank() &&
                     existing.latestVersion != latestVersion && latestVersion != dto.defaultBranch
                 ) {
+                    val releaseTitle = releaseDto.name?.trim()?.takeIf { it.isNotBlank() && it != latestVersion }
+                    val firstNoteLine = releaseDto.body?.lineSequence()
+                        ?.map { it.trim() }
+                        ?.firstOrNull { it.isNotBlank() }
+                        ?.take(140)
+                    val detailSuffix = when {
+                        releaseTitle != null -> " — $releaseTitle"
+                        firstNoteLine != null -> " — $firstNoteLine"
+                        else -> ""
+                    }
                     createdAlerts.add(
                         AlertEventEntity(
                             watchedItemId = entity.id,
                             itemTitle = entity.fullName,
                             alertType = AlertType.NEW_RELEASE.name,
-                            message = "New release $latestVersion published.",
+                            message = "New release $latestVersion published$detailSuffix",
                             createdAt = now
                         )
                     )
