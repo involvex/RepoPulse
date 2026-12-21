@@ -1,5 +1,10 @@
 package dev.involvex.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,14 +29,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +57,13 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -64,14 +84,24 @@ fun DiscoverScreen(
     source: SourceType,
     language: String,
     daysBack: Int,
+    minStars: Int,
+    minDownloads: Long,
+    tag: String,
+    sort: String,
     query: String,
     items: List<DiscoverCacheEntity>,
     watchedIds: Set<String>,
     isLoading: Boolean,
     errorMessage: String?,
+    isOnline: Boolean,
     onSourceChange: (SourceType) -> Unit,
     onLanguageChange: (String) -> Unit,
     onDaysBackChange: (Int) -> Unit,
+    onMinStarsChange: (Int) -> Unit,
+    onMinDownloadsChange: (Long) -> Unit,
+    onTagChange: (String) -> Unit,
+    onSortChange: (String) -> Unit,
+    onResetFilters: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onToggleWatch: (DiscoverCacheEntity) -> Unit,
@@ -79,8 +109,28 @@ fun DiscoverScreen(
     onOpenExternal: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val languages = listOf("All", "Kotlin", "TypeScript", "Rust", "Go", "Python")
-    val timeframes = listOf(1 to "24h", 7 to "7d", 30 to "30d")
+    var showAdvancedFilters by remember { mutableStateOf(false) }
+    var customTagInput by remember { mutableStateOf("") }
+    var showCustomTagDialog by remember { mutableStateOf(false) }
+
+    val languages = listOf("All", "Kotlin", "Java", "TypeScript", "JavaScript", "Rust", "Go", "Python", "Swift", "C++", "Dart", "Shell")
+    val starThresholds = listOf(0 to "Any Stars", 100 to "100+ ⭐", 500 to "500+ ⭐", 1000 to "1k+ ⭐", 5000 to "5k+ ⭐", 10000 to "10k+ ⭐", 50000 to "50k+ ⭐")
+    val downloadThresholds = listOf(0L to "Any DL", 1000L to "1k+/wk", 10000L to "10k+/wk", 50000L to "50k+/wk", 100000L to "100k+/wk", 500000L to "500k+/wk", 1000000L to "1M+/wk")
+    val popularTags = listOf("All", "android", "compose", "ai", "cli", "react", "typescript", "devtools", "testing", "security", "web", "cloud", "ui", "utility")
+    val timeframes = listOf(1 to "24h", 7 to "7d", 30 to "30d", 0 to "All Time")
+
+    val activeFilterCount = remember(language, minStars, minDownloads, tag, daysBack, source) {
+        var count = 0
+        if (source == SourceType.GITHUB) {
+            if (language != "All") count++
+            if (minStars > 0) count++
+            if (daysBack != 7) count++
+        } else {
+            if (minDownloads > 0L) count++
+        }
+        if (tag != "All" && tag.isNotBlank()) count++
+        count
+    }
 
     PullToRefreshBox(
         isRefreshing = isLoading && items.isNotEmpty(),
@@ -92,6 +142,39 @@ fun DiscoverScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Offline Warning Banner
+            if (!isOnline) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("discover_offline_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.WifiOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Offline · Displaying cached repositories and packages from local storage. Tap any item to inspect.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Source Selector Tabs
             item {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
@@ -100,7 +183,7 @@ fun DiscoverScreen(
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                         modifier = Modifier.testTag("discover_tab_github")
                     ) {
-                        Text("GitHub Trending")
+                        Text("GitHub Repos")
                     }
                     SegmentedButton(
                         selected = source == SourceType.NPM,
@@ -113,63 +196,276 @@ fun DiscoverScreen(
                 }
             }
 
+            // Search Bar with Filter Toggle
             item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    placeholder = {
-                        Text(
-                            if (source == SourceType.GITHUB) "Search GitHub repositories…"
-                            else "Search npm packages (e.g., react, zod)…"
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = onSearch,
-                            modifier = Modifier.testTag("discover_search_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        placeholder = {
+                            Text(
+                                if (source == SourceType.GITHUB) "Search GitHub repos (e.g., coroutines, compose)…"
+                                else "Search npm packages (e.g., react, zod, vite)…"
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (query.isNotBlank()) {
+                                IconButton(onClick = { onQueryChange(""); onSearch() }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("discover_search_input")
+                    )
+
+                    // Filter toggle button
+                    IconButton(
+                        onClick = { showAdvancedFilters = !showAdvancedFilters },
+                        modifier = Modifier.testTag("toggle_filters_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (activeFilterCount > 0) {
+                                    Badge { Text(activeFilterCount.toString()) }
+                                }
+                            }
                         ) {
-                            Icon(Icons.Outlined.Explore, contentDescription = "Run search")
+                            Icon(
+                                imageVector = if (showAdvancedFilters) Icons.Outlined.Tune else Icons.Outlined.FilterList,
+                                contentDescription = "Toggle advanced filters",
+                                tint = if (activeFilterCount > 0) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("discover_search_input")
-                )
+                    }
+
+                    // Run Search button
+                    Button(
+                        onClick = onSearch,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("discover_search_button")
+                    ) {
+                        Icon(Icons.Outlined.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Search")
+                    }
+                }
             }
 
-            if (source == SourceType.GITHUB) {
-                item {
-                    Row(
+            // Quick Topic/Tag Chips Row (Always visible for fast exploration)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tag,
+                        contentDescription = "Tags",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    popularTags.forEach { t ->
+                        val isSelected = tag.equals(t, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                onTagChange(if (isSelected && t != "All") "All" else t)
+                            },
+                            label = { Text(if (t == "All") "All Topics" else "#$t") },
+                            modifier = Modifier.testTag("discover_tag_${t.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            // Advanced Filter Drawer (Expandable)
+            item {
+                AnimatedVisibility(
+                    visible = showAdvancedFilters,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .testTag("advanced_filters_panel")
                     ) {
-                        timeframes.forEach { (days, label) ->
-                            FilterChip(
-                                selected = daysBack == days,
-                                onClick = { onDaysBackChange(days) },
-                                label = { Text(label) },
-                                modifier = Modifier.testTag("discover_days_$days")
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Advanced Search & Filters",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                if (activeFilterCount > 0) {
+                                    TextButton(
+                                        onClick = onResetFilters,
+                                        modifier = Modifier.testTag("reset_filters_button")
+                                    ) {
+                                        Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Reset")
+                                    }
+                                }
+                            }
+
+                            // 1. Language Filter (for GitHub)
+                            if (source == SourceType.GITHUB) {
+                                Text(
+                                    text = "Programming Language",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    languages.forEach { lang ->
+                                        FilterChip(
+                                            selected = language.equals(lang, ignoreCase = true),
+                                            onClick = { onLanguageChange(lang) },
+                                            label = { Text(lang) },
+                                            modifier = Modifier.testTag("discover_lang_${lang.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 2. Stars Filter (GitHub) or Weekly Downloads (npm)
+                            if (source == SourceType.GITHUB) {
+                                Text(
+                                    text = "Minimum Stars",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    starThresholds.forEach { (threshold, label) ->
+                                        FilterChip(
+                                            selected = minStars == threshold,
+                                            onClick = { onMinStarsChange(threshold) },
+                                            label = { Text(label) },
+                                            leadingIcon = if (threshold > 0) {
+                                                { Icon(Icons.Outlined.Star, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                            } else null,
+                                            modifier = Modifier.testTag("discover_stars_$threshold")
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "Minimum Weekly Downloads",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    downloadThresholds.forEach { (threshold, label) ->
+                                        FilterChip(
+                                            selected = minDownloads == threshold,
+                                            onClick = { onMinDownloadsChange(threshold) },
+                                            label = { Text(label) },
+                                            leadingIcon = if (threshold > 0) {
+                                                { Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                            } else null,
+                                            modifier = Modifier.testTag("discover_dl_$threshold")
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3. Timeframe (GitHub trending)
+                            if (source == SourceType.GITHUB) {
+                                Text(
+                                    text = "Activity Timeframe",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    timeframes.forEach { (days, label) ->
+                                        FilterChip(
+                                            selected = daysBack == days,
+                                            onClick = { onDaysBackChange(days) },
+                                            label = { Text(label) },
+                                            modifier = Modifier.testTag("discover_days_$days")
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 4. Sort Order
+                            Text(
+                                text = "Sort Order",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                        languages.forEach { lang ->
-                            FilterChip(
-                                selected = language == lang,
-                                onClick = { onLanguageChange(lang) },
-                                label = { Text(lang) },
-                                modifier = Modifier.testTag("discover_lang_${lang.lowercase()}")
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = sort == "stars" || sort == "downloads",
+                                    onClick = { onSortChange(if (source == SourceType.GITHUB) "stars" else "downloads") },
+                                    label = { Text(if (source == SourceType.GITHUB) "Most Stars" else "Most Downloads") },
+                                    modifier = Modifier.testTag("discover_sort_popular")
+                                )
+                                if (source == SourceType.GITHUB) {
+                                    FilterChip(
+                                        selected = sort == "updated",
+                                        onClick = { onSortChange("updated") },
+                                        label = { Text("Recently Updated") },
+                                        modifier = Modifier.testTag("discover_sort_updated")
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
+            // Error Banner with Retry
             if (!errorMessage.isNullOrBlank()) {
                 item {
                     Surface(
@@ -195,19 +491,45 @@ fun DiscoverScreen(
                 }
             }
 
+            // Results List / Skeleton / Empty state
             if (isLoading && items.isEmpty()) {
                 items(5) { SkeletonCard() }
             } else if (items.isEmpty()) {
                 item {
                     EmptyStatePanel(
                         icon = Icons.Outlined.Explore,
-                        title = "No results yet",
-                        subtitle = "Search for trending repositories or popular npm packages.",
-                        actionLabel = "Refresh",
-                        onAction = onSearch
+                        title = "No repositories or packages found",
+                        subtitle = if (!isOnline) "No cached items match your filters. Connect to the internet or clear filters."
+                        else "Try broadening your query, selecting different tags, or lowering minimum stars/downloads.",
+                        actionLabel = "Reset Filters & Refresh",
+                        onAction = {
+                            onResetFilters()
+                            onSearch()
+                        }
                     )
                 }
             } else {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${items.size} ${if (source == SourceType.GITHUB) "repositories" else "npm packages"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = if (isOnline) "Live Registry" else "Offline Cache",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+
                 items(items, key = { it.id }) { item ->
                     DiscoverCard(
                         item = item,
@@ -238,13 +560,13 @@ private fun DiscoverCard(
             .testTag("discover_card_${item.fullName}")
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -274,18 +596,45 @@ private fun DiscoverCard(
                     )
                 }
             }
+
             Text(
                 text = item.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 8.dp)
+                modifier = Modifier.padding(end = 6.dp)
             )
+
+            // Tags / Keywords Preview Chips
+            if (item.languageOrKeywords.isNotBlank() && item.languageOrKeywords != "Code" && item.languageOrKeywords != "JS") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    item.languageOrKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }.take(3).forEach { kw ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "#$kw",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 8.dp),
+                    .padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -311,7 +660,7 @@ private fun DiscoverCard(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = if (isNpm) "v${item.latestVersion}" else item.languageOrKeywords.take(12),
+                        text = if (isNpm) "v${item.latestVersion}" else item.latestVersion.take(12),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)

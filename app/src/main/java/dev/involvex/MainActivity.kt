@@ -176,10 +176,15 @@ private fun RepoPulseShell(
     val discoverSource by viewModel.discoverSource.collectAsStateWithLifecycle()
     val discoverLanguage by viewModel.discoverLanguage.collectAsStateWithLifecycle()
     val discoverDaysBack by viewModel.discoverDaysBack.collectAsStateWithLifecycle()
+    val discoverMinStars by viewModel.discoverMinStars.collectAsStateWithLifecycle()
+    val discoverMinDownloads by viewModel.discoverMinDownloads.collectAsStateWithLifecycle()
+    val discoverTag by viewModel.discoverTag.collectAsStateWithLifecycle()
+    val discoverSort by viewModel.discoverSort.collectAsStateWithLifecycle()
     val discoverQuery by viewModel.discoverQuery.collectAsStateWithLifecycle()
     val discoverItems by viewModel.discoverItems.collectAsStateWithLifecycle()
     val discoverLoading by viewModel.discoverLoading.collectAsStateWithLifecycle()
     val discoverError by viewModel.discoverError.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
     val ciFilter by viewModel.ciDashboardFilter.collectAsStateWithLifecycle()
     val rerunningRunId by viewModel.rerunningRunId.collectAsStateWithLifecycle()
@@ -456,14 +461,24 @@ private fun RepoPulseShell(
                             source = discoverSource,
                             language = discoverLanguage,
                             daysBack = discoverDaysBack,
+                            minStars = discoverMinStars,
+                            minDownloads = discoverMinDownloads,
+                            tag = discoverTag,
+                            sort = discoverSort,
                             query = discoverQuery,
                             items = discoverItems,
                             watchedIds = watchedIds,
                             isLoading = discoverLoading,
                             errorMessage = discoverError,
+                            isOnline = isOnline,
                             onSourceChange = { viewModel.setDiscoverSource(it) },
                             onLanguageChange = { viewModel.setDiscoverLanguage(it) },
                             onDaysBackChange = { viewModel.setDiscoverDaysBack(it) },
+                            onMinStarsChange = { viewModel.setDiscoverMinStars(it) },
+                            onMinDownloadsChange = { viewModel.setDiscoverMinDownloads(it) },
+                            onTagChange = { viewModel.setDiscoverTag(it) },
+                            onSortChange = { viewModel.setDiscoverSort(it) },
+                            onResetFilters = { viewModel.resetDiscoverFilters() },
                             onQueryChange = { viewModel.setDiscoverQuery(it) },
                             onSearch = { viewModel.loadDiscover() },
                             onToggleWatch = { viewModel.toggleWatchFromDiscover(it) },

@@ -223,6 +223,18 @@ class RepoPulseViewModel(
     private val _discoverLoading = MutableStateFlow(false)
     val discoverLoading: StateFlow<Boolean> = _discoverLoading.asStateFlow()
 
+    private val _discoverMinStars = MutableStateFlow(0)
+    val discoverMinStars: StateFlow<Int> = _discoverMinStars.asStateFlow()
+
+    private val _discoverMinDownloads = MutableStateFlow(0L)
+    val discoverMinDownloads: StateFlow<Long> = _discoverMinDownloads.asStateFlow()
+
+    private val _discoverTag = MutableStateFlow("All")
+    val discoverTag: StateFlow<String> = _discoverTag.asStateFlow()
+
+    private val _discoverSort = MutableStateFlow("stars")
+    val discoverSort: StateFlow<String> = _discoverSort.asStateFlow()
+
     private val _discoverError = MutableStateFlow<String?>(null)
     val discoverError: StateFlow<String?> = _discoverError.asStateFlow()
 
@@ -443,6 +455,37 @@ class RepoPulseViewModel(
         loadDiscover()
     }
 
+    fun setDiscoverMinStars(minStars: Int) {
+        _discoverMinStars.value = minStars
+        loadDiscover()
+    }
+
+    fun setDiscoverMinDownloads(minDownloads: Long) {
+        _discoverMinDownloads.value = minDownloads
+        loadDiscover()
+    }
+
+    fun setDiscoverTag(tag: String) {
+        _discoverTag.value = tag
+        loadDiscover()
+    }
+
+    fun setDiscoverSort(sort: String) {
+        _discoverSort.value = sort
+        loadDiscover()
+    }
+
+    fun resetDiscoverFilters() {
+        _discoverLanguage.value = "All"
+        _discoverDaysBack.value = 7
+        _discoverMinStars.value = 0
+        _discoverMinDownloads.value = 0L
+        _discoverTag.value = "All"
+        _discoverSort.value = "stars"
+        _discoverQuery.value = ""
+        loadDiscover()
+    }
+
     fun setDiscoverQuery(query: String) {
         _discoverQuery.value = query
     }
@@ -452,9 +495,21 @@ class RepoPulseViewModel(
             _discoverLoading.value = true
             _discoverError.value = null
             val res = if (_discoverSource.value == SourceType.GITHUB) {
-                repository.discoverGitHub(_discoverLanguage.value, _discoverDaysBack.value, _discoverQuery.value)
+                repository.discoverGitHub(
+                    language = _discoverLanguage.value,
+                    daysBack = _discoverDaysBack.value,
+                    minStars = _discoverMinStars.value,
+                    tag = _discoverTag.value,
+                    query = _discoverQuery.value,
+                    sort = _discoverSort.value
+                )
             } else {
-                repository.discoverNpm(_discoverQuery.value)
+                repository.discoverNpm(
+                    query = _discoverQuery.value,
+                    minDownloads = _discoverMinDownloads.value,
+                    tag = _discoverTag.value,
+                    sort = _discoverSort.value
+                )
             }
             _discoverLoading.value = false
             when (res) {

@@ -598,46 +598,84 @@ class RepoPulseRepository(
     }
 
     suspend fun discoverGitHub(
-        language: String,
-        daysBack: Int,
-        query: String
+        language: String = "All",
+        daysBack: Int = 7,
+        minStars: Int = 0,
+        tag: String = "All",
+        query: String = "",
+        sort: String = "stars"
     ): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
-        val cacheKey = "GITHUB:${language.lowercase()}:$daysBack:${query.trim().lowercase()}"
+        val cleanQuery = query.trim().lowercase()
+        val cleanTag = tag.trim().lowercase()
+        val cleanLang = language.trim().lowercase()
+        val cacheKey = "GITHUB:$cleanLang:$daysBack:$minStars:$cleanTag:$cleanQuery:$sort"
+
         if (!networkMonitor.isCurrentlyOnline()) {
-            val cached = discoverDao.getByCacheKey(cacheKey)
-                .ifEmpty { discoverDao.getLatestBySource(SourceType.GITHUB.name, 20) }
-            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
-            else RepoResult.Error("Offline — connect once to cache trending repositories.")
+            val exactCached = discoverDao.getByCacheKey(cacheKey)
+            if (exactCached.isNotEmpty()) return@withContext RepoResult.Success(exactCached)
+
+            val searched = discoverDao.searchCache(
+                sourceType = SourceType.GITHUB.name,
+                q = cleanQuery,
+                minStars = minStars.toLong(),
+                limit = 30
+            ).filter { item ->
+                val langMatch = language == "All" || item.languageOrKeywords.equals(language, ignoreCase = true)
+                val tagMatch = tag == "All" || tag.isBlank() ||
+                    item.description.contains(tag, ignoreCase = true) ||
+                    item.fullName.contains(tag, ignoreCase = true) ||
+                    item.languageOrKeywords.contains(tag, ignoreCase = true)
+                langMatch && tagMatch
+            }
+
+            val fallback = if (searched.isNotEmpty()) searched else discoverDao.getLatestBySource(SourceType.GITHUB.name, 30)
+            return@withContext if (fallback.isNotEmpty()) RepoResult.Success(fallback)
+            else RepoResult.Error("Offline — no matching repositories found in local cache.")
         }
+
         try {
-            val since = TimeFormatting.formatDateDaysAgo(daysBack)
             val terms = buildList {
                 if (query.isNotBlank()) add(query.trim())
-                if (language != "All") add("language:${language.lowercase()}")
-                add("pushed:>=$since")
-                if (query.isBlank()) add("stars:>500")
+                if (language != "All" && language.isNotBlank()) add("language:${language.lowercase()}")
+                if (tag != "All" && tag.isNotBlank()) add("topic:${tag.lowercase().trim()}")
+                if (minStars > 0) {
+                    add("stars:>=$minStars")
+                } else if (query.isBlank() && (tag == "All" || tag.isBlank())) {
+                    add("stars:>100")
+                }
+                if (daysBack > 0) {
+                    val since = TimeFormatting.formatDateDaysAgo(daysBack)
+                    add("pushed:>=$since")
+                }
             }
+
+            val finalQuery = if (terms.isEmpty()) "stars:>500" else terms.joinToString(" ")
+            val gitHubSort = if (sort == "updated") "updated" else "stars"
             val resp = apiFactory.gitHubApi.searchRepositories(
-                query = terms.joinToString(" "),
-                sort = "stars",
+                query = finalQuery,
+                sort = gitHubSort,
                 order = "desc",
-                perPage = 20
+                perPage = 30
             )
+
             if (!resp.isSuccessful) {
                 val code = resp.code()
                 val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
                 val cached = discoverDao.getByCacheKey(cacheKey)
+                    .ifEmpty { discoverDao.searchCache(SourceType.GITHUB.name, cleanQuery, minStars.toLong()) }
                     .ifEmpty { discoverDao.getLatestBySource(SourceType.GITHUB.name, 20) }
+
                 return@withContext if (cached.isNotEmpty() && !isRate) {
                     RepoResult.Success(cached)
                 } else {
                     RepoResult.Error(
-                        if (isRate) "GitHub search rate limit reached. Add a token in Settings."
-                        else "GitHub discovery error ($code).",
+                        if (isRate) "GitHub search rate limit reached. Add a personal token in Settings for 5,000 req/hr."
+                        else "GitHub search error ($code).",
                         isRateLimit = isRate
                     )
                 }
             }
+
             val now = System.currentTimeMillis()
             val entities = resp.body()?.items.orEmpty().map { dto ->
                 DiscoverCacheEntity(
@@ -654,37 +692,67 @@ class RepoPulseRepository(
                     cachedAt = now
                 )
             }
+
             discoverDao.deleteByCacheKey(cacheKey)
             discoverDao.upsertAll(entities)
             RepoResult.Success(entities)
         } catch (e: Exception) {
             val cached = discoverDao.getByCacheKey(cacheKey)
+                .ifEmpty { discoverDao.searchCache(SourceType.GITHUB.name, cleanQuery, minStars.toLong()) }
                 .ifEmpty { discoverDao.getLatestBySource(SourceType.GITHUB.name, 20) }
             if (cached.isNotEmpty()) RepoResult.Success(cached)
-            else RepoResult.Error("Unable to load trending repos: ${e.localizedMessage ?: "Network error"}")
+            else RepoResult.Error("Unable to load repositories: ${e.localizedMessage ?: "Network error"}")
         }
     }
 
     suspend fun refreshTrendingNpmCache(): RepoResult<List<DiscoverCacheEntity>> =
-        discoverNpmInternal(searchText = "typescript vite react zod", cacheKey = DAILY_TRENDING_NPM_KEY, size = 12)
+        discoverNpmInternal(searchText = "typescript vite react zod", cacheKey = DAILY_TRENDING_NPM_KEY, size = 12, minDownloads = 0L)
 
-    suspend fun discoverNpm(query: String): RepoResult<List<DiscoverCacheEntity>> {
-        val searchText = query.trim().ifBlank { "typescript" }
-        val cacheKey = if (query.isBlank()) DAILY_TRENDING_NPM_KEY else "NPM:${searchText.lowercase()}"
-        return discoverNpmInternal(searchText = searchText, cacheKey = cacheKey, size = 16)
+    suspend fun discoverNpm(
+        query: String = "",
+        minDownloads: Long = 0L,
+        tag: String = "All",
+        sort: String = "downloads"
+    ): RepoResult<List<DiscoverCacheEntity>> {
+        val cleanQuery = query.trim()
+        val cleanTag = if (tag != "All" && tag.isNotBlank()) tag.trim().lowercase() else ""
+        val searchTokens = buildList {
+            if (cleanQuery.isNotBlank()) add(cleanQuery)
+            if (cleanTag.isNotBlank()) add("keywords:$cleanTag")
+        }.joinToString(" ").ifBlank {
+            if (cleanTag.isNotBlank()) cleanTag else "typescript"
+        }
+
+        val cacheKey = "NPM:$minDownloads:$cleanTag:${cleanQuery.lowercase()}:$sort"
+        return discoverNpmInternal(
+            searchText = searchTokens,
+            cacheKey = cacheKey,
+            size = 24,
+            minDownloads = minDownloads
+        )
     }
 
     private suspend fun discoverNpmInternal(
         searchText: String,
         cacheKey: String,
-        size: Int
+        size: Int,
+        minDownloads: Long = 0L
     ): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
         if (!networkMonitor.isCurrentlyOnline()) {
-            val cached = discoverDao.getByCacheKey(cacheKey)
-                .ifEmpty { discoverDao.getLatestBySource(SourceType.NPM.name, size) }
-            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
-            else RepoResult.Error("Offline — connect once to cache npm search results.")
+            val exactCached = discoverDao.getByCacheKey(cacheKey)
+            if (exactCached.isNotEmpty()) return@withContext RepoResult.Success(exactCached)
+
+            val searched = discoverDao.searchCache(
+                sourceType = SourceType.NPM.name,
+                q = searchText.removePrefix("keywords:").trim(),
+                minStars = minDownloads,
+                limit = 30
+            )
+            val fallback = if (searched.isNotEmpty()) searched else discoverDao.getLatestBySource(SourceType.NPM.name, size)
+            return@withContext if (fallback.isNotEmpty()) RepoResult.Success(fallback)
+            else RepoResult.Error("Offline — no matching npm packages in local cache.")
         }
+
         try {
             val resp = apiFactory.npmRegistryApi.searchPackages(text = searchText, size = size)
             if (!resp.isSuccessful) {
@@ -693,6 +761,7 @@ class RepoPulseRepository(
                 return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
                 else RepoResult.Error("npm search error (${resp.code()}).")
             }
+
             val now = System.currentTimeMillis()
             val pkgs = resp.body()?.objects.orEmpty().map { it.pkg }.filter { it.name.isNotBlank() }
             val entities = coroutineScope {
@@ -703,13 +772,15 @@ class RepoPulseRepository(
                             val r = apiFactory.npmDownloadsApi.getLastWeekDownloads(enc)
                             if (r.isSuccessful) r.body()?.downloads ?: 0L else 0L
                         }.getOrDefault(0L)
+
+                        val keywordsText = pkg.keywords?.take(4)?.joinToString(", ").orEmpty().ifBlank { "JavaScript" }
                         DiscoverCacheEntity(
                             id = "npm:${pkg.name}",
                             sourceType = SourceType.NPM.name,
                             fullName = pkg.name,
-                            description = pkg.description.orEmpty().ifBlank { "No description." },
-                            ownerOrScope = pkg.scope ?: "npm",
-                            languageOrKeywords = pkg.keywords?.take(2)?.joinToString(", ").orEmpty().ifBlank { "JS" },
+                            description = pkg.description.orEmpty().ifBlank { "No description provided." },
+                            ownerOrScope = pkg.scope ?: (if (pkg.name.startsWith("@")) pkg.name.substringBefore("/") else "npm"),
+                            languageOrKeywords = keywordsText,
                             starsOrDownloads = dl,
                             latestVersion = pkg.version.ifBlank { "latest" },
                             htmlUrl = pkg.links?.npm ?: "https://www.npmjs.com/package/${pkg.name}",
@@ -718,7 +789,9 @@ class RepoPulseRepository(
                         )
                     }
                 }.awaitAll()
-            }.sortedByDescending { it.starsOrDownloads }
+            }.filter { it.starsOrDownloads >= minDownloads }
+                .sortedByDescending { it.starsOrDownloads }
+
             discoverDao.deleteByCacheKey(cacheKey)
             discoverDao.upsertAll(entities)
             RepoResult.Success(entities)

@@ -135,6 +135,16 @@ interface DiscoverCacheDao {
     @Query("SELECT * FROM discover_cache WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): DiscoverCacheEntity?
 
+    @Query("""
+        SELECT * FROM discover_cache 
+        WHERE sourceType = :sourceType 
+          AND starsOrDownloads >= :minStars
+          AND (:q = '' OR fullName LIKE '%' || :q || '%' OR description LIKE '%' || :q || '%' OR languageOrKeywords LIKE '%' || :q || '%')
+        ORDER BY starsOrDownloads DESC 
+        LIMIT :limit
+    """)
+    suspend fun searchCache(sourceType: String, q: String, minStars: Long, limit: Int = 40): List<DiscoverCacheEntity>
+
     @Query("DELETE FROM discover_cache")
     suspend fun clearAll()
 }
