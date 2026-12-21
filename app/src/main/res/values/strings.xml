@@ -1,3 +1,21 @@
 <resources>
-    <string name="app_name">My Application</string>
+    <string name="app_name">RepoPulse</string>
+    <string name="nav_watchlist">Watchlist</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_ci">CI</string>
+    <string name="nav_settings">Settings</string>
+    <string name="action_add">Add</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_alerts">Alerts</string>
+    <string name="action_back">Back</string>
+    <string name="widget_pulse_description">Quick-glance CI health summary for watched repositories</string>
+    <string name="widget_stack_description">Watched GitHub repositories and npm packages with latest status</string>
+    <string name="channel_ci_name">CI Alerts</string>
+    <string name="channel_ci_desc">Notifications for GitHub Actions failures and recoveries</string>
+    <string name="channel_release_name">Release Alerts</string>
+    <string name="channel_release_desc">Notifications for new repository releases and npm versions</string>
 </resources>

@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "RepoPulse",
+  "description": "Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and quick-glance widgets for GitHub repos and npm packages.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
