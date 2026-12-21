@@ -1,6 +1,7 @@
 package dev.involvex.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
@@ -73,6 +75,8 @@ fun DiscoverScreen(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onToggleWatch: (DiscoverCacheEntity) -> Unit,
+    onItemClick: (DiscoverCacheEntity) -> Unit,
+    onOpenExternal: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val languages = listOf("All", "Kotlin", "TypeScript", "Rust", "Go", "Python")
@@ -208,6 +212,8 @@ fun DiscoverScreen(
                     DiscoverCard(
                         item = item,
                         isWatched = watchedIds.contains(item.id),
+                        onClick = { onItemClick(item) },
+                        onOpenExternal = { onOpenExternal(item.htmlUrl) },
                         onToggleWatch = { onToggleWatch(item) }
                     )
                 }
@@ -221,13 +227,16 @@ fun DiscoverScreen(
 private fun DiscoverCard(
     item: DiscoverCacheEntity,
     isWatched: Boolean,
+    onClick: () -> Unit,
+    onOpenExternal: () -> Unit,
     onToggleWatch: () -> Unit
 ) {
     val isNpm = item.sourceType == SourceType.NPM.name
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("discover_card_${item.fullName}"),
+            .testTag("discover_card_${item.fullName}")
+            .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -235,10 +244,13 @@ private fun DiscoverCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 SourcePill(sourceType = item.sourceType)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -250,16 +262,30 @@ private fun DiscoverCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = onOpenExternal,
+                    modifier = Modifier.testTag("open_external_${item.fullName}")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentDescription = "Open ${item.fullName} in external app",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             Text(
                 text = item.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = 8.dp)
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(

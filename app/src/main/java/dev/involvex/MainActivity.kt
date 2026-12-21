@@ -2,6 +2,7 @@ package dev.involvex
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -255,6 +256,7 @@ private fun RepoPulseShell(
     val isCi = currentDest?.hasRoute<CiRoute>() == true
     val isSettings = currentDest?.hasRoute<SettingsRoute>() == true
     val isAlerts = currentDest?.hasRoute<AlertsRoute>() == true
+    val isItemDetail = currentDest?.hasRoute<ItemDetailRoute>() == true
 
     val screenTitle = when {
         isWatchlist -> stringResource(R.string.app_name)
@@ -262,6 +264,7 @@ private fun RepoPulseShell(
         isCi -> "CI Dashboard"
         isSettings -> stringResource(R.string.nav_settings)
         isAlerts -> stringResource(R.string.action_alerts)
+        isItemDetail -> "Repository View"
         else -> "Details"
     }
 
@@ -463,7 +466,18 @@ private fun RepoPulseShell(
                             onDaysBackChange = { viewModel.setDiscoverDaysBack(it) },
                             onQueryChange = { viewModel.setDiscoverQuery(it) },
                             onSearch = { viewModel.loadDiscover() },
-                            onToggleWatch = { viewModel.toggleWatchFromDiscover(it) }
+                            onToggleWatch = { viewModel.toggleWatchFromDiscover(it) },
+                            onItemClick = { discoverItem ->
+                                navController.navigate(ItemDetailRoute(discoverItem.id))
+                            },
+                            onOpenExternal = { url ->
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            }
                         )
                     }
 
@@ -530,16 +544,22 @@ private fun RepoPulseShell(
                         val args = entry.toRoute<ItemDetailRoute>()
                         val item by viewModel.repository.observeItem(args.itemId)
                             .collectAsStateWithLifecycle(initialValue = null)
+                        val discoverItem by viewModel.repository.observeDiscoverItem(args.itemId)
+                            .collectAsStateWithLifecycle(initialValue = null)
                         val runs by viewModel.repository.observeRunsForItem(args.itemId)
                             .collectAsStateWithLifecycle(initialValue = emptyList())
 
                         ItemDetailScreen(
                             item = item,
+                            discoverItem = discoverItem,
                             runs = runs,
                             hasToken = prefs.hasToken,
                             isRefreshing = watchlistState.isRefreshing,
                             rerunningRunId = rerunningRunId,
                             onRefresh = { viewModel.refreshSingleItem(args.itemId) },
+                            onToggleWatch = {
+                                discoverItem?.let { viewModel.toggleWatchFromDiscover(it) }
+                            },
                             onTogglePin = { viewModel.togglePinned(it) },
                             onToggleMute = { viewModel.toggleNotifications(it) },
                             onRemove = { id ->

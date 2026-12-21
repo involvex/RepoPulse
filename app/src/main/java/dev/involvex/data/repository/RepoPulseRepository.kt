@@ -81,6 +81,7 @@ class RepoPulseRepository(
     val isOnline: Flow<Boolean> = networkMonitor.isOnline
 
     fun observeItem(id: String): Flow<WatchedItemEntity?> = watchedDao.observeById(id)
+    fun observeDiscoverItem(id: String): Flow<DiscoverCacheEntity?> = discoverDao.observeById(id)
     fun observeRunsForItem(itemId: String): Flow<List<WorkflowRunEntity>> =
         runDao.observeRunsForItem(itemId)
 

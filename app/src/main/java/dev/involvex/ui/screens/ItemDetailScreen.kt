@@ -19,17 +19,26 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -42,9 +51,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.involvex.data.local.CiStatus
+import dev.involvex.data.local.DiscoverCacheEntity
 import dev.involvex.data.local.SourceType
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.local.WorkflowRunEntity
@@ -58,34 +71,61 @@ import dev.involvex.ui.components.SparklineChart
 @Composable
 fun ItemDetailScreen(
     item: WatchedItemEntity?,
+    discoverItem: DiscoverCacheEntity? = null,
     runs: List<WorkflowRunEntity>,
     hasToken: Boolean,
     isRefreshing: Boolean,
     rerunningRunId: Long?,
     onRefresh: () -> Unit,
-    onTogglePin: (WatchedItemEntity) -> Unit,
-    onToggleMute: (WatchedItemEntity) -> Unit,
-    onRemove: (String) -> Unit,
-    onRerunWorkflow: (WorkflowRunEntity) -> Unit,
-    onOpenSettings: () -> Unit,
+    onToggleWatch: () -> Unit = {},
+    onTogglePin: (WatchedItemEntity) -> Unit = {},
+    onToggleMute: (WatchedItemEntity) -> Unit = {},
+    onRemove: (String) -> Unit = {},
+    onRerunWorkflow: (WorkflowRunEntity) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedRun by remember { mutableStateOf<WorkflowRunEntity?>(null) }
 
-    if (item == null) {
+    val isWatched = item != null
+    val effectiveItem: WatchedItemEntity? = item ?: discoverItem?.let { disc ->
+        WatchedItemEntity(
+            id = disc.id,
+            sourceType = disc.sourceType,
+            fullName = disc.fullName,
+            description = disc.description,
+            ownerOrScope = disc.ownerOrScope,
+            languageOrKeywords = disc.languageOrKeywords,
+            starsOrDownloads = disc.starsOrDownloads,
+            weeklyDownloadTrendJson = "[]",
+            latestVersion = disc.latestVersion,
+            latestReleaseSummary = "",
+            ciStatus = CiStatus.UNKNOWN.name,
+            openIssuesCount = 0,
+            defaultBranch = "main",
+            isPinned = false,
+            notificationsEnabled = false,
+            lastSyncedAt = disc.cachedAt,
+            htmlUrl = disc.htmlUrl
+        )
+    }
+
+    if (effectiveItem == null) {
         EmptyStatePanel(
-            icon = Icons.Outlined.DeleteOutline,
-            title = "Item not found",
-            subtitle = "This item may have been removed from your watchlist.",
+            icon = Icons.Outlined.Explore,
+            title = "Repository not loaded",
+            subtitle = "This item is not present in local cache. Reconnect to refresh.",
+            actionLabel = "Retry",
+            onAction = onRefresh,
             modifier = modifier.fillMaxSize()
         )
         return
     }
 
-    val isNpm = item.sourceType == SourceType.NPM.name
-    val trendValues = remember(item.weeklyDownloadTrendJson) {
-        TimeFormatting.decodeTrend(item.weeklyDownloadTrendJson)
+    val isNpm = effectiveItem.sourceType == SourceType.NPM.name
+    val trendValues = remember(effectiveItem.weeklyDownloadTrendJson) {
+        TimeFormatting.decodeTrend(effectiveItem.weeklyDownloadTrendJson)
     }
 
     PullToRefreshBox(
@@ -96,59 +136,87 @@ fun ItemDetailScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Main Overview Card
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("repo_view_header_card")
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            SourcePill(sourceType = item.sourceType)
-                            if (!isNpm) CiStatusBadge(ciStatus = item.ciStatus)
+                            SourcePill(sourceType = effectiveItem.sourceType)
+                            if (!isNpm && isWatched) {
+                                CiStatusBadge(ciStatus = effectiveItem.ciStatus)
+                            } else if (!isWatched) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Discovered",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = "Synced ${TimeFormatting.relativeTime(item.lastSyncedAt)}",
+                                text = if (effectiveItem.lastSyncedAt > 0) {
+                                    "Synced ${TimeFormatting.relativeTime(effectiveItem.lastSyncedAt)}"
+                                } else "Public Repository",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+
                         Text(
-                            text = item.fullName,
+                            text = effectiveItem.fullName,
                             style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = item.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        if (effectiveItem.description.isNotBlank()) {
+                            Text(
+                                text = effectiveItem.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // Metrics 3-box Grid
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailMetricBox(
                                 icon = if (isNpm) Icons.Outlined.Download else Icons.Outlined.StarOutline,
                                 label = if (isNpm) "Weekly DL" else "Stars",
-                                value = TimeFormatting.formatCompactCount(item.starsOrDownloads),
+                                value = TimeFormatting.formatCompactCount(effectiveItem.starsOrDownloads),
                                 modifier = Modifier.weight(1f)
                             )
                             DetailMetricBox(
-                                icon = Icons.Outlined.BugReport,
-                                label = if (isNpm) "Tag" else "Issues",
-                                value = if (isNpm) item.latestVersion.take(8) else item.openIssuesCount.toString(),
+                                icon = if (isNpm) Icons.Outlined.Code else Icons.Outlined.BugReport,
+                                label = if (isNpm) "Scope" else "Issues",
+                                value = if (isNpm) {
+                                    effectiveItem.ownerOrScope.ifBlank { "global" }
+                                } else effectiveItem.openIssuesCount.toString(),
                                 modifier = Modifier.weight(1f)
                             )
                             DetailMetricBox(
                                 icon = Icons.Outlined.Refresh,
                                 label = "Version",
-                                value = item.latestVersion.take(10),
+                                value = effectiveItem.latestVersion.ifBlank { "Latest" }.take(10),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -156,81 +224,171 @@ fun ItemDetailScreen(
                 }
             }
 
+            // PRIMARY ACTION: Prominent Button to open in external app
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
-                        onClick = { onTogglePin(item) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("detail_pin_button")
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (item.isPinned) "Pinned" else "Pin")
-                    }
-                    OutlinedButton(
-                        onClick = { onToggleMute(item) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("detail_alerts_button")
-                    ) {
-                        Icon(
-                            if (item.notificationsEnabled) Icons.Outlined.NotificationsActive
-                            else Icons.Outlined.NotificationsOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (item.notificationsEnabled) "Alerts" else "Muted")
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.htmlUrl)))
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(effectiveItem.htmlUrl)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("open_external_app_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isNpm) "Open in npm (External App)" else "Open in GitHub (External App)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        // Watchlist Management Actions
+                        if (isWatched) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onTogglePin(item!!) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("detail_pin_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (item.isPinned) "Pinned" else "Pin")
+                                }
+                                OutlinedButton(
+                                    onClick = { onToggleMute(item!!) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("detail_alerts_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (item.notificationsEnabled) Icons.Outlined.NotificationsActive
+                                        else Icons.Outlined.NotificationsOff,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (item.notificationsEnabled) "Alerts" else "Muted")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, effectiveItem.fullName)
+                                                putExtra(Intent.EXTRA_TEXT, "${effectiveItem.fullName}: ${effectiveItem.htmlUrl}")
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share repository"))
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("share_repo_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = "Share repository link",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Open")
-                    }
-                    OutlinedButton(
-                        onClick = { onRemove(item.id) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("detail_remove_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(
+                                onClick = { onRemove(effectiveItem.id) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("detail_remove_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Remove from Watchlist", color = MaterialTheme.colorScheme.error)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onToggleWatch,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("detail_watch_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Add to Watchlist")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_SUBJECT, effectiveItem.fullName)
+                                                putExtra(Intent.EXTRA_TEXT, "${effectiveItem.fullName}: ${effectiveItem.htmlUrl}")
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "Share repository"))
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("share_repo_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = "Share repository link",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            if (isNpm) {
+            // npm Download Trend Chart
+            if (isNpm && trendValues.isNotEmpty()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -243,7 +401,7 @@ fun ItemDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "7-Day Download Trend",
+                                text = "7-Day Download Velocity",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -256,7 +414,8 @@ fun ItemDetailScreen(
                 }
             }
 
-            if (item.latestReleaseSummary.isNotBlank()) {
+            // GitHub Release Notes Summary
+            if (effectiveItem.latestReleaseSummary.isNotBlank()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -269,12 +428,12 @@ fun ItemDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Latest Release (${item.latestVersion})",
+                                text = "Latest Release (${effectiveItem.latestVersion})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = item.latestReleaseSummary,
+                                text = effectiveItem.latestReleaseSummary,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -283,6 +442,7 @@ fun ItemDetailScreen(
                 }
             }
 
+            // GitHub Actions CI Runs
             if (!isNpm) {
                 item {
                     Text(
@@ -292,7 +452,35 @@ fun ItemDetailScreen(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                if (runs.isEmpty()) {
+
+                if (!isWatched) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Add to your watchlist to monitor live GitHub Actions workflows, failure alerts, and release updates offline.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else if (runs.isEmpty()) {
                     item {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -301,7 +489,7 @@ fun ItemDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "No recent workflow runs cached for this repository.",
+                                text = "No recent workflow runs cached for this repository. Tap refresh to query GitHub Actions.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp)
@@ -314,6 +502,7 @@ fun ItemDetailScreen(
                     }
                 }
             }
+
             item { Spacer(modifier = Modifier.height(32.dp)) }
         }
     }
@@ -336,7 +525,7 @@ fun ItemDetailScreen(
 
 @Composable
 private fun DetailMetricBox(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     value: String,
     modifier: Modifier = Modifier
@@ -352,7 +541,7 @@ private fun DetailMetricBox(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    icon,
+                    imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(13.dp)

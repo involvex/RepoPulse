@@ -129,6 +129,12 @@ interface DiscoverCacheDao {
     @Query("DELETE FROM discover_cache WHERE cacheKey = :cacheKey")
     suspend fun deleteByCacheKey(cacheKey: String)
 
+    @Query("SELECT * FROM discover_cache WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<DiscoverCacheEntity?>
+
+    @Query("SELECT * FROM discover_cache WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): DiscoverCacheEntity?
+
     @Query("DELETE FROM discover_cache")
     suspend fun clearAll()
 }
