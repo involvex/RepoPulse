@@ -19,7 +19,9 @@ data class GitHubRepoDto(
     @Json(name = "stargazers_count") val stargazersCount: Long = 0,
     @Json(name = "open_issues_count") val openIssuesCount: Int = 0,
     @Json(name = "default_branch") val defaultBranch: String = "main",
-    @Json(name = "html_url") val htmlUrl: String = ""
+    @Json(name = "html_url") val htmlUrl: String = "",
+    @Json(name = "pushed_at") val pushedAt: String? = null,
+    @Json(name = "updated_at") val updatedAt: String? = null
 )
 
 @JsonClass(generateAdapter = true)

@@ -3,6 +3,7 @@ package dev.involvex.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
@@ -85,6 +86,10 @@ fun ItemDetailScreen(
     onRemove: (String) -> Unit = {},
     onRerunWorkflow: (WorkflowRunEntity) -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    topicFeed: List<DiscoverCacheEntity> = emptyList(),
+    watchedIds: Set<String> = emptySet(),
+    onOpenFeedRepo: (DiscoverCacheEntity) -> Unit = {},
+    onToggleFeedWatch: (DiscoverCacheEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -126,6 +131,7 @@ fun ItemDetailScreen(
     }
 
     val isNpm = effectiveItem.sourceType == SourceType.NPM.name
+    val isTopic = effectiveItem.sourceType == SourceType.TOPIC.name
     val trendValues = remember(effectiveItem.weeklyDownloadTrendJson) {
         TimeFormatting.decodeTrend(effectiveItem.weeklyDownloadTrendJson)
     }
@@ -159,7 +165,7 @@ fun ItemDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             SourcePill(sourceType = effectiveItem.sourceType)
-                            if (!isNpm && isWatched) {
+                            if (!isNpm && !isTopic && isWatched) {
                                 CiStatusBadge(ciStatus = effectiveItem.ciStatus)
                             } else if (!isWatched) {
                                 Surface(
@@ -185,7 +191,7 @@ fun ItemDetailScreen(
                         }
 
                         Text(
-                            text = effectiveItem.fullName,
+                            text = if (isTopic) "#${effectiveItem.fullName}" else effectiveItem.fullName,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -203,21 +209,31 @@ fun ItemDetailScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailMetricBox(
                                 icon = if (isNpm) Icons.Outlined.Download else Icons.Outlined.StarOutline,
-                                label = if (isNpm) "Weekly DL" else "Stars",
+                                label = when {
+                                    isNpm -> "Weekly DL"
+                                    isTopic -> "Repos"
+                                    else -> "Stars"
+                                },
                                 value = TimeFormatting.formatCompactCount(effectiveItem.starsOrDownloads),
                                 modifier = Modifier.weight(1f)
                             )
                             DetailMetricBox(
                                 icon = if (isNpm) Icons.Outlined.Code else Icons.Outlined.BugReport,
-                                label = if (isNpm) "Scope" else "Issues",
-                                value = if (isNpm) {
-                                    effectiveItem.ownerOrScope.ifBlank { "global" }
-                                } else effectiveItem.openIssuesCount.toString(),
+                                label = when {
+                                    isNpm -> "Scope"
+                                    isTopic -> "Topic"
+                                    else -> "Issues"
+                                },
+                                value = when {
+                                    isNpm -> effectiveItem.ownerOrScope.ifBlank { "global" }
+                                    isTopic -> "#${effectiveItem.fullName}"
+                                    else -> effectiveItem.openIssuesCount.toString()
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                             DetailMetricBox(
                                 icon = Icons.Outlined.Refresh,
-                                label = "Version",
+                                label = if (isTopic) "Latest" else "Version",
                                 value = effectiveItem.latestVersion.ifBlank { "Latest" }.take(10),
                                 modifier = Modifier.weight(1f)
                             )
@@ -264,7 +280,11 @@ fun ItemDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isNpm) "Open in npm (External App)" else "Open in GitHub (External App)",
+                                text = when {
+                                    isNpm -> "Open in npm (External App)"
+                                    isTopic -> "Open topic on GitHub"
+                                    else -> "Open in GitHub (External App)"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -517,8 +537,80 @@ fun ItemDetailScreen(
                 }
             }
 
+            if (isTopic) {
+                item {
+                    Text(
+                        text = "Recently updated in #${effectiveItem.fullName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (topicFeed.isEmpty()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "No topic repositories cached yet. Pull to refresh to load the latest feed.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    items(topicFeed, key = { it.id }) { feedItem ->
+                        val repoWatchId = "gh:${feedItem.fullName}"
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenFeedRepo(feedItem) }
+                                .testTag("topic_feed_${feedItem.fullName}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = feedItem.fullName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = feedItem.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${feedItem.languageOrKeywords} · ${TimeFormatting.formatCompactCount(feedItem.starsOrDownloads)} ★",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(onClick = { onToggleFeedWatch(feedItem) }) {
+                                        Text(if (watchedIds.contains(repoWatchId)) "Watching" else "Watch")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // GitHub Release Notes Summary
-            if (effectiveItem.latestReleaseSummary.isNotBlank()) {
+            if (!isTopic && effectiveItem.latestReleaseSummary.isNotBlank()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -546,7 +638,7 @@ fun ItemDetailScreen(
             }
 
             // GitHub Actions CI Runs
-            if (!isNpm) {
+            if (!isNpm && !isTopic) {
                 item {
                     Text(
                         text = "Recent GitHub Actions Runs",

@@ -399,6 +399,7 @@ private fun WatchedItemCard(
     onToggleMute: () -> Unit
 ) {
     val isNpm = item.sourceType == SourceType.NPM.name
+    val isTopic = item.sourceType == SourceType.TOPIC.name
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -465,7 +466,7 @@ private fun WatchedItemCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!isNpm) {
+                if (!isNpm && !isTopic) {
                     CiStatusBadge(ciStatus = item.ciStatus)
                 }
                 Surface(
@@ -473,7 +474,7 @@ private fun WatchedItemCard(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = item.latestVersion.take(14),
+                        text = if (isTopic) "#${item.fullName}" else item.latestVersion.take(14),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
@@ -485,12 +486,20 @@ private fun WatchedItemCard(
                 ) {
                     Icon(
                         imageVector = if (isNpm) Icons.Outlined.Download else Icons.Outlined.StarOutline,
-                        contentDescription = if (isNpm) "Weekly downloads" else "Stars",
+                        contentDescription = when {
+                            isNpm -> "Weekly downloads"
+                            isTopic -> "Repositories"
+                            else -> "Stars"
+                        },
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = TimeFormatting.formatCompactCount(item.starsOrDownloads),
+                        text = if (isTopic) {
+                            "${TimeFormatting.formatCompactCount(item.starsOrDownloads)} repos"
+                        } else {
+                            TimeFormatting.formatCompactCount(item.starsOrDownloads)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -556,7 +565,7 @@ private fun WelcomeStarterSection(
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Repo or Package")
+                    Text("Add Repo, Package, or Topic")
                 }
             }
         }

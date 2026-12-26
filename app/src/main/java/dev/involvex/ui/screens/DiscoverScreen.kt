@@ -105,6 +105,7 @@ fun DiscoverScreen(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     onToggleWatch: (DiscoverCacheEntity) -> Unit,
+    onWatchTopic: (String) -> Unit = {},
     onItemClick: (DiscoverCacheEntity) -> Unit,
     onOpenExternal: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -288,6 +289,21 @@ fun DiscoverScreen(
                             label = { Text(if (t == "All") "All Topics" else "#$t") },
                             modifier = Modifier.testTag("discover_tag_${t.lowercase()}")
                         )
+                    }
+                }
+            }
+
+            if (source == SourceType.GITHUB && tag != "All" && tag.isNotBlank()) {
+                item {
+                    OutlinedButton(
+                        onClick = { onWatchTopic(tag) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("discover_watch_topic")
+                    ) {
+                        Icon(Icons.Outlined.Tag, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Watch topic #$tag")
                     }
                 }
             }

@@ -7,7 +7,8 @@ import androidx.room.PrimaryKey
 
 enum class SourceType {
     GITHUB,
-    NPM
+    NPM,
+    TOPIC
 }
 
 enum class CiStatus {
@@ -21,7 +22,8 @@ enum class CiStatus {
 enum class AlertType {
     CI_FAILURE,
     CI_RECOVERY,
-    NEW_RELEASE
+    NEW_RELEASE,
+    TOPIC_UPDATE
 }
 
 enum class ThemeMode {
@@ -117,7 +119,10 @@ data class DiscoverCacheEntity(
     val latestVersion: String,
     val htmlUrl: String,
     val cacheKey: String, // e.g. "GITHUB:Kotlin" or "NPM:compose"
-    val cachedAt: Long
+    val cachedAt: Long,
+    val pushedAt: String = "",
+    val latestReleaseTag: String = "",
+    val latestReleasePublishedAt: String = ""
 )
 
 @Entity(tableName = "pending_watch_queue")

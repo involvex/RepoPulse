@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,7 +57,7 @@ fun AlertsScreen(
         EmptyStatePanel(
             icon = Icons.Outlined.NotificationsNone,
             title = "All quiet",
-            subtitle = "Detected CI failures, recoveries, and new releases from background checks will appear here.",
+            subtitle = "Detected CI failures, recoveries, new releases, and topic feed updates will appear here.",
             modifier = modifier.fillMaxSize()
         )
         return
@@ -114,6 +115,11 @@ fun AlertsScreen(
                     MaterialTheme.colorScheme.secondary,
                     Icons.Outlined.NewReleases,
                     "New Release"
+                )
+                AlertType.TOPIC_UPDATE -> Triple(
+                    MaterialTheme.colorScheme.tertiary,
+                    Icons.Outlined.Tag,
+                    "Topic Update"
                 )
             }
             Surface(

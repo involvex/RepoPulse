@@ -63,6 +63,10 @@ class ApiClientFactory(
             .create(GitHubApiService::class.java)
     }
 
+    val gitHubGraphQl: GitHubGraphQlClient by lazy {
+        GitHubGraphQlClient(githubClient)
+    }
+
     val npmRegistryApi: NpmRegistryService by lazy {
         Retrofit.Builder()
             .baseUrl("https://registry.npmjs.org/")

@@ -117,6 +117,12 @@ interface DiscoverCacheDao {
     @Query("SELECT * FROM discover_cache WHERE cacheKey = :cacheKey ORDER BY starsOrDownloads DESC")
     suspend fun getByCacheKey(cacheKey: String): List<DiscoverCacheEntity>
 
+    @Query("SELECT * FROM discover_cache WHERE cacheKey = :cacheKey ORDER BY cachedAt DESC")
+    fun observeByCacheKeyRecent(cacheKey: String): Flow<List<DiscoverCacheEntity>>
+
+    @Query("SELECT * FROM discover_cache WHERE cacheKey = :cacheKey ORDER BY cachedAt DESC")
+    suspend fun getByCacheKeyRecent(cacheKey: String): List<DiscoverCacheEntity>
+
     @Query("SELECT * FROM discover_cache WHERE sourceType = :sourceType ORDER BY cachedAt DESC, starsOrDownloads DESC LIMIT :limit")
     suspend fun getLatestBySource(sourceType: String, limit: Int = 10): List<DiscoverCacheEntity>
 

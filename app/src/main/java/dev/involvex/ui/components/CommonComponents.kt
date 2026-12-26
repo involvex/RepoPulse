@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -129,11 +130,27 @@ fun SourcePill(
     sourceType: String,
     modifier: Modifier = Modifier
 ) {
-    val isNpm = sourceType == SourceType.NPM.name
-    val tint = if (isNpm) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-    val bg = if (isNpm) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer
-    val label = if (isNpm) "NPM" else "GH"
-    val icon = if (isNpm) Icons.Outlined.Inventory2 else Icons.Rounded.Code
+    val kind = runCatching { SourceType.valueOf(sourceType) }.getOrDefault(SourceType.GITHUB)
+    val tint = when (kind) {
+        SourceType.NPM -> MaterialTheme.colorScheme.secondary
+        SourceType.TOPIC -> MaterialTheme.colorScheme.tertiary
+        SourceType.GITHUB -> MaterialTheme.colorScheme.primary
+    }
+    val bg = when (kind) {
+        SourceType.NPM -> MaterialTheme.colorScheme.secondaryContainer
+        SourceType.TOPIC -> MaterialTheme.colorScheme.tertiaryContainer
+        SourceType.GITHUB -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val label = when (kind) {
+        SourceType.NPM -> "NPM"
+        SourceType.TOPIC -> "TOPIC"
+        SourceType.GITHUB -> "GH"
+    }
+    val icon = when (kind) {
+        SourceType.NPM -> Icons.Outlined.Inventory2
+        SourceType.TOPIC -> Icons.Outlined.Tag
+        SourceType.GITHUB -> Icons.Rounded.Code
+    }
 
     Surface(
         modifier = modifier,
@@ -147,7 +164,11 @@ fun SourcePill(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = if (isNpm) "npm package" else "GitHub repository",
+                contentDescription = when (kind) {
+                    SourceType.NPM -> "npm package"
+                    SourceType.TOPIC -> "GitHub topic"
+                    SourceType.GITHUB -> "GitHub repository"
+                },
                 tint = tint,
                 modifier = Modifier.size(11.dp)
             )
@@ -424,20 +445,32 @@ fun AddItemDialog(
                         label = { Text("npm Package") },
                         modifier = Modifier.testTag("add_source_npm")
                     )
+                    FilterChip(
+                        selected = selectedSource == SourceType.TOPIC,
+                        onClick = { selectedSource = SourceType.TOPIC },
+                        label = { Text("Topic") },
+                        modifier = Modifier.testTag("add_source_topic")
+                    )
                 }
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
                     label = {
                         Text(
-                            if (selectedSource == SourceType.GITHUB) "owner/repo or URL"
-                            else "package name or @scope/pkg"
+                            when (selectedSource) {
+                                SourceType.GITHUB -> "owner/repo or URL"
+                                SourceType.NPM -> "package name or @scope/pkg"
+                                SourceType.TOPIC -> "topic slug or topics URL"
+                            }
                         )
                     },
                     placeholder = {
                         Text(
-                            if (selectedSource == SourceType.GITHUB) "square/okhttp"
-                            else "@tanstack/react-query",
+                            when (selectedSource) {
+                                SourceType.GITHUB -> "square/okhttp"
+                                SourceType.NPM -> "@tanstack/react-query"
+                                SourceType.TOPIC -> "compose"
+                            },
                             fontFamily = JetBrainsMonoFontFamily
                         )
                     },

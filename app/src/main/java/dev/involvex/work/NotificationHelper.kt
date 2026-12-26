@@ -76,16 +76,18 @@ object NotificationHelper {
                 AlertType.CI_FAILURE -> notifyFailures
                 AlertType.CI_RECOVERY -> notifyRecoveries
                 AlertType.NEW_RELEASE -> notifyReleases
+                AlertType.TOPIC_UPDATE -> notifyReleases
             }
             if (!shouldPost) return@forEachIndexed
 
-            val isRelease = type == AlertType.NEW_RELEASE
+            val isRelease = type == AlertType.NEW_RELEASE || type == AlertType.TOPIC_UPDATE
             val channelId = if (isRelease) CHANNEL_RELEASES else CHANNEL_CI
             val groupKey = if (isRelease) GROUP_RELEASES else GROUP_CI
             val titlePrefix = when (type) {
                 AlertType.CI_FAILURE -> "CI Failed"
                 AlertType.CI_RECOVERY -> "CI Recovered"
                 AlertType.NEW_RELEASE -> "New Release"
+                AlertType.TOPIC_UPDATE -> "Topic Update"
             }
 
             val intent = Intent(context, MainActivity::class.java).apply {

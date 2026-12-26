@@ -32,7 +32,11 @@ data class AppPreferences(
     val notifyNewReleases: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.OLED_DARK,
     val lastGlobalSyncAt: Long = 0L,
-    val rateLimit: RateLimitInfo = RateLimitInfo()
+    val rateLimit: RateLimitInfo = RateLimitInfo(),
+    val showCiTab: Boolean = true,
+    val githubUsername: String = "",
+    val starsViewMode: String = "stars",
+    val selectedStarListId: String = ""
 )
 
 class PreferencesManager(private val context: Context) {
@@ -50,6 +54,10 @@ class PreferencesManager(private val context: Context) {
         val RATE_LIMIT_REMAINING = intPreferencesKey("rate_limit_remaining")
         val RATE_LIMIT_LIMIT = intPreferencesKey("rate_limit_limit")
         val RATE_LIMIT_RESET = longPreferencesKey("rate_limit_reset")
+        val SHOW_CI_TAB = booleanPreferencesKey("show_ci_tab")
+        val GITHUB_USERNAME = stringPreferencesKey("github_username")
+        val STARS_VIEW_MODE = stringPreferencesKey("stars_view_mode")
+        val SELECTED_STAR_LIST_ID = stringPreferencesKey("selected_star_list_id")
     }
 
     val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -68,7 +76,11 @@ class PreferencesManager(private val context: Context) {
                 remaining = prefs[Keys.RATE_LIMIT_REMAINING] ?: 60,
                 limit = prefs[Keys.RATE_LIMIT_LIMIT] ?: 60,
                 resetEpochSeconds = prefs[Keys.RATE_LIMIT_RESET] ?: 0L
-            )
+            ),
+            showCiTab = prefs[Keys.SHOW_CI_TAB] ?: true,
+            githubUsername = prefs[Keys.GITHUB_USERNAME].orEmpty().ifBlank { prefs[Keys.TOKEN_USERNAME].orEmpty() },
+            starsViewMode = prefs[Keys.STARS_VIEW_MODE] ?: "stars",
+            selectedStarListId = prefs[Keys.SELECTED_STAR_LIST_ID].orEmpty()
         )
     }
 
@@ -86,7 +98,30 @@ class PreferencesManager(private val context: Context) {
             prefs[Keys.TOKEN_CIPHER] = cipher
             prefs[Keys.TOKEN_IV] = iv
             prefs[Keys.TOKEN_USERNAME] = username
+            if (prefs[Keys.GITHUB_USERNAME].isNullOrBlank()) {
+                prefs[Keys.GITHUB_USERNAME] = username
+            }
         }
+    }
+
+    suspend fun setShowCiTab(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.SHOW_CI_TAB] = enabled }
+    }
+
+    suspend fun setGithubUsername(username: String) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            val cleaned = username.trim().removePrefix("@")
+            if (cleaned.isBlank()) prefs.remove(Keys.GITHUB_USERNAME)
+            else prefs[Keys.GITHUB_USERNAME] = cleaned
+        }
+    }
+
+    suspend fun setStarsViewMode(mode: String) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.STARS_VIEW_MODE] = mode }
+    }
+
+    suspend fun setSelectedStarListId(listId: String) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.SELECTED_STAR_LIST_ID] = listId }
     }
 
     suspend fun clearToken() = withContext(Dispatchers.IO) {
