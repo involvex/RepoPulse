@@ -29,14 +29,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class WatchSourceFilter(val label: String) {
     ALL("All"),
     GITHUB("GitHub"),
-    NPM("npm")
+    NPM("npm"),
+    TOPIC("Topics")
+}
+
+enum class StarsViewMode(val prefValue: String) {
+    STARS("stars"),
+    LISTS("lists");
+
+    companion object {
+        fun fromPref(value: String): StarsViewMode =
+            entries.firstOrNull { it.prefValue == value } ?: STARS
+    }
 }
 
 enum class WatchCiFilter(val label: String) {
@@ -155,6 +168,7 @@ class RepoPulseViewModel(
                 WatchSourceFilter.ALL -> true
                 WatchSourceFilter.GITHUB -> item.sourceType == SourceType.GITHUB.name
                 WatchSourceFilter.NPM -> item.sourceType == SourceType.NPM.name
+                WatchSourceFilter.TOPIC -> item.sourceType == SourceType.TOPIC.name
             }
             val ciMatch = when (ci) {
                 WatchCiFilter.ALL -> true
@@ -258,6 +272,21 @@ class RepoPulseViewModel(
     private val _exportJson = MutableStateFlow<String?>(null)
     val exportJson: StateFlow<String?> = _exportJson.asStateFlow()
 
+    private val _starsItems = MutableStateFlow<List<DiscoverCacheEntity>>(emptyList())
+    val starsItems: StateFlow<List<DiscoverCacheEntity>> = _starsItems.asStateFlow()
+
+    private val _starLists = MutableStateFlow<List<dev.involvex.data.remote.StarListSummary>>(emptyList())
+    val starLists: StateFlow<List<dev.involvex.data.remote.StarListSummary>> = _starLists.asStateFlow()
+
+    private val _starsLoading = MutableStateFlow(false)
+    val starsLoading: StateFlow<Boolean> = _starsLoading.asStateFlow()
+
+    private val _starsError = MutableStateFlow<String?>(null)
+    val starsError: StateFlow<String?> = _starsError.asStateFlow()
+
+    private val _topicFeed = MutableStateFlow<List<DiscoverCacheEntity>>(emptyList())
+    val topicFeed: StateFlow<List<DiscoverCacheEntity>> = _topicFeed.asStateFlow()
+
     init {
         refreshCacheSize()
         loadDiscover()
@@ -266,6 +295,16 @@ class RepoPulseViewModel(
                 repository.refreshTrendingNpmCache()
                 SyncWorker.updateAllWidgets(appContext)
             }
+        }
+        viewModelScope.launch {
+            preferences
+                .map { Triple(it.showCiTab, it.githubUsername, it.hasToken) }
+                .distinctUntilChanged()
+                .collect { (showCiTab, _, _) ->
+                    if (!showCiTab) {
+                        loadStars(forceNetwork = true)
+                    }
+                }
         }
     }
 
@@ -319,6 +358,7 @@ class RepoPulseViewModel(
             val result = when (source) {
                 SourceType.GITHUB -> repository.addGitHubRepo(input)
                 SourceType.NPM -> repository.addNpmPackage(input)
+                SourceType.TOPIC -> repository.addGitHubTopic(input)
             }
             _isAdding.value = false
             when (result) {
@@ -365,10 +405,10 @@ class RepoPulseViewModel(
                 repository.removeWatchedItem(item.id)
                 _snackbar.emit("Removed ${item.fullName}")
             } else {
-                val res = if (item.sourceType == SourceType.GITHUB.name) {
-                    repository.addGitHubRepo(item.fullName)
-                } else {
-                    repository.addNpmPackage(item.fullName)
+                val res = when (runCatching { SourceType.valueOf(item.sourceType) }.getOrDefault(SourceType.GITHUB)) {
+                    SourceType.GITHUB -> repository.addGitHubRepo(item.fullName)
+                    SourceType.NPM -> repository.addNpmPackage(item.fullName)
+                    SourceType.TOPIC -> repository.addGitHubTopic(item.fullName)
                 }
                 when (res) {
                     is RepoResult.Success -> _snackbar.emit("Watching ${item.fullName}")
@@ -415,6 +455,9 @@ class RepoPulseViewModel(
                 _snackbar.emit(res.message)
             } else {
                 _snackbar.emit("Updated successfully.")
+                if (itemId.startsWith("topic:")) {
+                    loadTopicFeed(itemId.removePrefix("topic:"))
+                }
                 updateWidgets()
             }
         }
@@ -494,8 +537,8 @@ class RepoPulseViewModel(
         viewModelScope.launch {
             _discoverLoading.value = true
             _discoverError.value = null
-            val res = if (_discoverSource.value == SourceType.GITHUB) {
-                repository.discoverGitHub(
+            val res = when (_discoverSource.value) {
+                SourceType.GITHUB, SourceType.TOPIC -> repository.discoverGitHub(
                     language = _discoverLanguage.value,
                     daysBack = _discoverDaysBack.value,
                     minStars = _discoverMinStars.value,
@@ -503,8 +546,7 @@ class RepoPulseViewModel(
                     query = _discoverQuery.value,
                     sort = _discoverSort.value
                 )
-            } else {
-                repository.discoverNpm(
+                SourceType.NPM -> repository.discoverNpm(
                     query = _discoverQuery.value,
                     minDownloads = _discoverMinDownloads.value,
                     tag = _discoverTag.value,
@@ -590,6 +632,90 @@ class RepoPulseViewModel(
     fun setNotifyCiRecoveries(enabled: Boolean) { viewModelScope.launch { repository.setNotifyCiRecoveries(enabled) } }
     fun setNotifyNewReleases(enabled: Boolean) { viewModelScope.launch { repository.setNotifyNewReleases(enabled) } }
     fun setThemeMode(mode: ThemeMode) { viewModelScope.launch { repository.setThemeMode(mode) } }
+    fun setShowCiTab(enabled: Boolean) { viewModelScope.launch { repository.setShowCiTab(enabled) } }
+    fun setGithubUsername(username: String) { viewModelScope.launch { repository.setGithubUsername(username) } }
+
+    fun watchDiscoverTopic(tag: String) {
+        viewModelScope.launch {
+            when (val res = repository.addGitHubTopic(tag)) {
+                is RepoResult.Success -> {
+                    _snackbar.emit("Watching #${res.data.fullName}")
+                    updateWidgets()
+                }
+                is RepoResult.QueuedOffline -> _snackbar.emit("Queued ${res.displayName} — will sync when online")
+                is RepoResult.Error -> _snackbar.emit(res.message)
+            }
+        }
+    }
+
+    fun loadTopicFeed(slug: String) {
+        viewModelScope.launch {
+            _topicFeed.value = repository.getDiscoverCacheRecent(
+                dev.involvex.data.repository.TopicSlugParser.cacheKey(slug)
+            )
+        }
+    }
+
+    fun openCachedRepo(item: DiscoverCacheEntity, onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            repository.seedDiscoverItem(item)
+            onReady("gh:${item.fullName}")
+        }
+    }
+
+    fun setStarsViewMode(mode: StarsViewMode) {
+        viewModelScope.launch {
+            repository.setStarsViewMode(mode.prefValue)
+            loadStars(forceNetwork = true)
+        }
+    }
+
+    fun selectStarList(listId: String) {
+        viewModelScope.launch {
+            repository.setSelectedStarListId(listId)
+            loadStars(forceNetwork = true)
+        }
+    }
+
+    fun loadStars(forceNetwork: Boolean = true) {
+        viewModelScope.launch {
+            _starsLoading.value = true
+            _starsError.value = null
+            val prefs = repository.preferences.first()
+            val mode = StarsViewMode.fromPref(prefs.starsViewMode)
+            if (!forceNetwork) {
+                _starLists.value = repository.loadStarLists()
+            }
+            val result = if (mode == StarsViewMode.LISTS) {
+                val listsResult = repository.refreshStarredNews()
+                _starLists.value = repository.loadStarLists()
+                val selected = prefs.selectedStarListId.ifBlank { _starLists.value.firstOrNull()?.id.orEmpty() }
+                if (selected.isBlank()) {
+                    listsResult
+                } else {
+                    if (prefs.selectedStarListId.isBlank()) {
+                        repository.setSelectedStarListId(selected)
+                    }
+                    repository.refreshStarListItems(selected)
+                }
+            } else {
+                repository.refreshStarredNews().also {
+                    _starLists.value = repository.loadStarLists()
+                }
+            }
+            _starsLoading.value = false
+            when (result) {
+                is RepoResult.Success -> _starsItems.value = result.data
+                is RepoResult.QueuedOffline -> Unit
+                is RepoResult.Error -> {
+                    _starsError.value = result.message
+                    if (_starsItems.value.isEmpty()) {
+                        _starsItems.value = emptyList()
+                    }
+                }
+            }
+        }
+    }
 
     fun clearCache() {
         viewModelScope.launch {

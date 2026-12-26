@@ -27,10 +27,12 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -80,10 +82,12 @@ import dev.involvex.ui.screens.CiDashboardScreen
 import dev.involvex.ui.screens.DiscoverScreen
 import dev.involvex.ui.screens.ItemDetailScreen
 import dev.involvex.ui.screens.SettingsScreen
+import dev.involvex.ui.screens.StarsScreen
 import dev.involvex.ui.screens.WatchlistScreen
 import dev.involvex.ui.theme.RepoPulseTheme
 import dev.involvex.ui.viewmodel.RepoPulseViewModel
 import dev.involvex.ui.viewmodel.RepoPulseViewModelFactory
+import dev.involvex.ui.viewmodel.StarsViewMode
 import dev.involvex.work.NotificationHelper
 import kotlinx.serialization.Serializable
 
@@ -95,6 +99,9 @@ data object DiscoverRoute
 
 @Serializable
 data object CiRoute
+
+@Serializable
+data object StarsRoute
 
 @Serializable
 data object SettingsRoute
@@ -188,6 +195,11 @@ private fun RepoPulseShell(
 
     val ciFilter by viewModel.ciDashboardFilter.collectAsStateWithLifecycle()
     val rerunningRunId by viewModel.rerunningRunId.collectAsStateWithLifecycle()
+    val starsItems by viewModel.starsItems.collectAsStateWithLifecycle()
+    val starLists by viewModel.starLists.collectAsStateWithLifecycle()
+    val starsLoading by viewModel.starsLoading.collectAsStateWithLifecycle()
+    val starsError by viewModel.starsError.collectAsStateWithLifecycle()
+    val topicFeed by viewModel.topicFeed.collectAsStateWithLifecycle()
 
     val tokenVerifying by viewModel.tokenVerifying.collectAsStateWithLifecycle()
     val tokenFeedback by viewModel.tokenFeedback.collectAsStateWithLifecycle()
@@ -216,57 +228,94 @@ private fun RepoPulseShell(
         }
     }
 
-    val destinations = remember {
-        listOf(
-            TopDestination(
-                route = WatchlistRoute,
-                labelRes = R.string.nav_watchlist,
-                selectedIcon = Icons.Rounded.Bookmarks,
-                unselectedIcon = Icons.Outlined.Bookmarks,
-                testTag = "nav_watchlist"
-            ),
-            TopDestination(
-                route = DiscoverRoute,
-                labelRes = R.string.nav_discover,
-                selectedIcon = Icons.Rounded.Explore,
-                unselectedIcon = Icons.Outlined.Explore,
-                testTag = "nav_discover"
-            ),
-            TopDestination(
-                route = CiRoute,
-                labelRes = R.string.nav_ci,
-                selectedIcon = Icons.Rounded.TrackChanges,
-                unselectedIcon = Icons.Outlined.TrackChanges,
-                testTag = "nav_ci"
-            ),
-            TopDestination(
-                route = SettingsRoute,
-                labelRes = R.string.nav_settings,
-                selectedIcon = Icons.Rounded.Settings,
-                unselectedIcon = Icons.Outlined.Settings,
-                testTag = "nav_settings"
+    val destinations = remember(prefs.showCiTab) {
+        buildList {
+            add(
+                TopDestination(
+                    route = WatchlistRoute,
+                    labelRes = R.string.nav_watchlist,
+                    selectedIcon = Icons.Rounded.Bookmarks,
+                    unselectedIcon = Icons.Outlined.Bookmarks,
+                    testTag = "nav_watchlist"
+                )
             )
-        )
+            add(
+                TopDestination(
+                    route = DiscoverRoute,
+                    labelRes = R.string.nav_discover,
+                    selectedIcon = Icons.Rounded.Explore,
+                    unselectedIcon = Icons.Outlined.Explore,
+                    testTag = "nav_discover"
+                )
+            )
+            if (prefs.showCiTab) {
+                add(
+                    TopDestination(
+                        route = CiRoute,
+                        labelRes = R.string.nav_ci,
+                        selectedIcon = Icons.Rounded.TrackChanges,
+                        unselectedIcon = Icons.Outlined.TrackChanges,
+                        testTag = "nav_ci"
+                    )
+                )
+            } else {
+                add(
+                    TopDestination(
+                        route = StarsRoute,
+                        labelRes = R.string.nav_stars,
+                        selectedIcon = Icons.Rounded.Star,
+                        unselectedIcon = Icons.Outlined.StarOutline,
+                        testTag = "nav_stars"
+                    )
+                )
+            }
+            add(
+                TopDestination(
+                    route = SettingsRoute,
+                    labelRes = R.string.nav_settings,
+                    selectedIcon = Icons.Rounded.Settings,
+                    unselectedIcon = Icons.Outlined.Settings,
+                    testTag = "nav_settings"
+                )
+            )
+        }
     }
+
+    val isWatchlist = currentDest?.hasRoute<WatchlistRoute>() == true
+    val isDiscover = currentDest?.hasRoute<DiscoverRoute>() == true
+    val isCi = currentDest?.hasRoute<CiRoute>() == true
+    val isStars = currentDest?.hasRoute<StarsRoute>() == true
+    val isSettings = currentDest?.hasRoute<SettingsRoute>() == true
+    val isAlerts = currentDest?.hasRoute<AlertsRoute>() == true
+    val isItemDetail = currentDest?.hasRoute<ItemDetailRoute>() == true
 
     val isTopLevel = currentDest?.let {
         it.hasRoute<WatchlistRoute>() ||
             it.hasRoute<DiscoverRoute>() ||
             it.hasRoute<CiRoute>() ||
+            it.hasRoute<StarsRoute>() ||
             it.hasRoute<SettingsRoute>()
     } ?: true
 
-    val isWatchlist = currentDest?.hasRoute<WatchlistRoute>() == true
-    val isDiscover = currentDest?.hasRoute<DiscoverRoute>() == true
-    val isCi = currentDest?.hasRoute<CiRoute>() == true
-    val isSettings = currentDest?.hasRoute<SettingsRoute>() == true
-    val isAlerts = currentDest?.hasRoute<AlertsRoute>() == true
-    val isItemDetail = currentDest?.hasRoute<ItemDetailRoute>() == true
+    LaunchedEffect(prefs.showCiTab, isCi, isStars) {
+        if (!prefs.showCiTab && isCi) {
+            navController.navigate(StarsRoute) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+            }
+        } else if (prefs.showCiTab && isStars) {
+            navController.navigate(CiRoute) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     val screenTitle = when {
         isWatchlist -> stringResource(R.string.app_name)
         isDiscover -> stringResource(R.string.nav_discover)
         isCi -> "CI Dashboard"
+        isStars -> stringResource(R.string.nav_stars)
         isSettings -> stringResource(R.string.nav_settings)
         isAlerts -> stringResource(R.string.action_alerts)
         isItemDetail -> "Repository View"
@@ -312,9 +361,12 @@ private fun RepoPulseShell(
                     }
                 },
                 actions = {
-                    if (isWatchlist || isCi) {
+                    if (isWatchlist || isCi || isStars) {
                         IconButton(
-                            onClick = { viewModel.refreshAll() },
+                            onClick = {
+                                if (isStars) viewModel.loadStars(forceNetwork = true)
+                                else viewModel.refreshAll()
+                            },
                             modifier = Modifier.testTag("top_refresh_button")
                         ) {
                             Icon(
@@ -370,6 +422,7 @@ private fun RepoPulseShell(
                             is WatchlistRoute -> isWatchlist
                             is DiscoverRoute -> isDiscover
                             is CiRoute -> isCi
+                            is StarsRoute -> isStars
                             is SettingsRoute -> isSettings
                             else -> false
                         }
@@ -405,6 +458,7 @@ private fun RepoPulseShell(
                             is WatchlistRoute -> isWatchlist
                             is DiscoverRoute -> isDiscover
                             is CiRoute -> isCi
+                            is StarsRoute -> isStars
                             is SettingsRoute -> isSettings
                             else -> false
                         }
@@ -482,6 +536,7 @@ private fun RepoPulseShell(
                             onQueryChange = { viewModel.setDiscoverQuery(it) },
                             onSearch = { viewModel.loadDiscover() },
                             onToggleWatch = { viewModel.toggleWatchFromDiscover(it) },
+                            onWatchTopic = { viewModel.watchDiscoverTopic(it) },
                             onItemClick = { discoverItem ->
                                 navController.navigate(ItemDetailRoute(discoverItem.id))
                             },
@@ -492,6 +547,31 @@ private fun RepoPulseShell(
                                     }
                                     context.startActivity(intent)
                                 }
+                            }
+                        )
+                    }
+
+                    composable<StarsRoute> {
+                        StarsScreen(
+                            items = starsItems,
+                            lists = starLists,
+                            viewMode = StarsViewMode.fromPref(prefs.starsViewMode),
+                            selectedListId = prefs.selectedStarListId,
+                            watchedIds = watchedIds,
+                            isLoading = starsLoading,
+                            errorMessage = starsError,
+                            hasIdentity = prefs.hasToken || prefs.githubUsername.isNotBlank(),
+                            onViewModeChange = { viewModel.setStarsViewMode(it) },
+                            onSelectList = { viewModel.selectStarList(it) },
+                            onRefresh = { viewModel.loadStars(forceNetwork = true) },
+                            onOpenSettings = { navigateTopLevel(SettingsRoute) },
+                            onItemClick = { item ->
+                                viewModel.openCachedRepo(item) { id ->
+                                    navController.navigate(ItemDetailRoute(id))
+                                }
+                            },
+                            onToggleWatch = { item ->
+                                viewModel.toggleWatchFromDiscover(item.copy(id = "gh:${item.fullName}"))
                             }
                         )
                     }
@@ -537,6 +617,8 @@ private fun RepoPulseShell(
                             onNotifyCiFailuresChange = { viewModel.setNotifyCiFailures(it) },
                             onNotifyCiRecoveriesChange = { viewModel.setNotifyCiRecoveries(it) },
                             onNotifyNewReleasesChange = { viewModel.setNotifyNewReleases(it) },
+                            onShowCiTabChange = { viewModel.setShowCiTab(it) },
+                            onGithubUsernameSave = { viewModel.setGithubUsername(it) },
                             onThemeModeChange = { viewModel.setThemeMode(it) },
                             onClearCache = { viewModel.clearCache() },
                             onExportWatchlist = { viewModel.generateExportJson() },
@@ -563,6 +645,10 @@ private fun RepoPulseShell(
                             .collectAsStateWithLifecycle(initialValue = null)
                         val runs by viewModel.repository.observeRunsForItem(args.itemId)
                             .collectAsStateWithLifecycle(initialValue = emptyList())
+                        val topicSlug = item?.takeIf { it.sourceType == "TOPIC" }?.fullName
+                        LaunchedEffect(topicSlug, item?.lastSyncedAt) {
+                            if (!topicSlug.isNullOrBlank()) viewModel.loadTopicFeed(topicSlug)
+                        }
 
                         ItemDetailScreen(
                             item = item,
@@ -571,9 +657,22 @@ private fun RepoPulseShell(
                             hasToken = prefs.hasToken,
                             isRefreshing = watchlistState.isRefreshing,
                             rerunningRunId = rerunningRunId,
-                            onRefresh = { viewModel.refreshSingleItem(args.itemId) },
+                            onRefresh = {
+                                viewModel.refreshSingleItem(args.itemId)
+                                if (!topicSlug.isNullOrBlank()) viewModel.loadTopicFeed(topicSlug)
+                            },
                             onToggleWatch = {
                                 discoverItem?.let { viewModel.toggleWatchFromDiscover(it) }
+                            },
+                            topicFeed = topicFeed,
+                            watchedIds = watchedIds,
+                            onOpenFeedRepo = { feedItem ->
+                                viewModel.openCachedRepo(feedItem) { id ->
+                                    navController.navigate(ItemDetailRoute(id))
+                                }
+                            },
+                            onToggleFeedWatch = { feedItem ->
+                                viewModel.toggleWatchFromDiscover(feedItem.copy(id = "gh:${feedItem.fullName}"))
                             },
                             onTogglePin = { viewModel.togglePinned(it) },
                             onToggleMute = { viewModel.toggleNotifications(it) },

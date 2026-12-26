@@ -15,7 +15,7 @@ import androidx.room.RoomDatabase
         PendingWatchEntity::class,
         ReleaseNoteEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class RepoPulseDatabase : RoomDatabase() {

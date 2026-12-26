@@ -53,4 +53,21 @@ interface GitHubApiService {
     suspend fun getCurrentUser(
         @Header("Authorization") authOverride: String? = null
     ): Response<GitHubUserDto>
+
+    @GET("user/starred")
+    suspend fun getStarredRepositories(
+        @Query("sort") sort: String = "updated",
+        @Query("direction") direction: String = "desc",
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1
+    ): Response<List<GitHubRepoDto>>
+
+    @GET("users/{username}/starred")
+    suspend fun getUserStarredRepositories(
+        @Path("username") username: String,
+        @Query("sort") sort: String = "updated",
+        @Query("direction") direction: String = "desc",
+        @Query("per_page") perPage: Int = 30,
+        @Query("page") page: Int = 1
+    ): Response<List<GitHubRepoDto>>
 }

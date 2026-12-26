@@ -79,6 +79,8 @@ fun SettingsScreen(
     onNotifyCiFailuresChange: (Boolean) -> Unit,
     onNotifyCiRecoveriesChange: (Boolean) -> Unit,
     onNotifyNewReleasesChange: (Boolean) -> Unit,
+    onShowCiTabChange: (Boolean) -> Unit,
+    onGithubUsernameSave: (String) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onClearCache: () -> Unit,
     onExportWatchlist: () -> Unit,
@@ -88,6 +90,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var tokenInput by remember { mutableStateOf("") }
+    var usernameInput by remember(preferences.githubUsername) { mutableStateOf(preferences.githubUsername) }
     var showImportDialog by remember { mutableStateOf(false) }
 
     val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 240 to "4h", 0 to "Off")
@@ -190,6 +193,24 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+
+                OutlinedTextField(
+                    value = usernameInput,
+                    onValueChange = { usernameInput = it },
+                    label = { Text("GitHub username") },
+                    placeholder = { Text("involvex") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_github_username")
+                )
+                OutlinedButton(
+                    onClick = { onGithubUsernameSave(usernameInput) },
+                    enabled = usernameInput.isNotBlank(),
+                    modifier = Modifier.testTag("settings_save_username")
+                ) {
+                    Text("Save username for public stars")
+                }
             }
         }
 
@@ -261,6 +282,20 @@ fun SettingsScreen(
                     label = "New releases & npm tags",
                     checked = preferences.notifyNewReleases,
                     onCheckedChange = onNotifyNewReleasesChange
+                )
+                SwitchRow(
+                    label = "Show CI tab",
+                    checked = preferences.showCiTab,
+                    onCheckedChange = onShowCiTabChange
+                )
+                Text(
+                    text = if (preferences.showCiTab) {
+                        "CI dashboard is the third tab. Turn this off to show starred-repo news instead."
+                    } else {
+                        "Stars news replaces the CI tab. Toggle All stars or Lists on that screen."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

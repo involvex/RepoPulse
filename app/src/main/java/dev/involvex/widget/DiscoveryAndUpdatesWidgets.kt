@@ -192,6 +192,7 @@ class RepoUpdatesWidget : GlanceAppWidget() {
                         AlertType.CI_FAILURE -> "CI FAIL" to Coral
                         AlertType.CI_RECOVERY -> "CI PASS" to Emerald
                         AlertType.NEW_RELEASE -> "RELEASE" to Cyan
+                        AlertType.TOPIC_UPDATE -> "TOPIC" to Amber
                         null -> "UPDATE" to TextMuted
                     }
                     RepoUpdateRow(

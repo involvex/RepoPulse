@@ -16,13 +16,17 @@ import dev.involvex.data.local.ThemeMode
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.local.WorkflowRunEntity
 import dev.involvex.data.remote.ApiClientFactory
+import dev.involvex.data.remote.GitHubRepoDto
 import dev.involvex.data.remote.GitHubWorkflowRunDto
 import dev.involvex.data.remote.NetworkMonitor
+import dev.involvex.data.remote.StarListSummary
+import dev.involvex.data.remote.StarredRepoNews
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,6 +66,10 @@ class RepoPulseRepository(
 ) {
     companion object {
         const val DAILY_TRENDING_NPM_KEY = "NPM:daily-trending"
+        const val STARS_LISTS_KEY_PREFIX = "STARS:lists:"
+        fun starsCacheKey(login: String) = "STARS:$login"
+        fun starListCacheKey(listId: String) = "STARS:list:$listId"
+        fun starsListsMetaKey(login: String) = "$STARS_LISTS_KEY_PREFIX$login"
     }
 
     private val watchedDao = database.watchedItemDao()
@@ -88,6 +96,12 @@ class RepoPulseRepository(
 
     fun observeDiscoverCache(cacheKey: String): Flow<List<DiscoverCacheEntity>> =
         discoverDao.observeByCacheKey(cacheKey)
+
+    fun observeDiscoverCacheRecent(cacheKey: String): Flow<List<DiscoverCacheEntity>> =
+        discoverDao.observeByCacheKeyRecent(cacheKey)
+
+    suspend fun getDiscoverCacheRecent(cacheKey: String): List<DiscoverCacheEntity> =
+        withContext(Dispatchers.IO) { discoverDao.getByCacheKeyRecent(cacheKey) }
 
     fun observeLatestDiscoverBySource(sourceType: SourceType, limit: Int = 10): Flow<List<DiscoverCacheEntity>> =
         discoverDao.observeLatestBySource(sourceType.name, limit)
@@ -206,6 +220,29 @@ class RepoPulseRepository(
         result
     }
 
+    suspend fun addGitHubTopic(rawInput: String): RepoResult<WatchedItemEntity> = withContext(Dispatchers.IO) {
+        val slug = TopicSlugParser.parse(rawInput)
+            ?: return@withContext RepoResult.Error("Enter a GitHub topic like compose or https://github.com/topics/android.")
+        val id = TopicSlugParser.watchId(slug)
+        if (!networkMonitor.isCurrentlyOnline()) {
+            pendingDao.upsert(
+                PendingWatchEntity(
+                    id = id,
+                    sourceType = SourceType.TOPIC.name,
+                    rawInput = slug,
+                    displayName = "#$slug",
+                    queuedAt = System.currentTimeMillis()
+                )
+            )
+            return@withContext RepoResult.QueuedOffline("#$slug")
+        }
+        val result = fetchAndSaveGitHubTopic(slug, existing = watchedDao.getById(id), emitAlerts = false)
+        if (result is RepoResult.Success) {
+            pendingDao.deleteById(id)
+        }
+        result
+    }
+
     suspend fun removePendingWatch(id: String) = withContext(Dispatchers.IO) {
         pendingDao.deleteById(id)
     }
@@ -216,10 +253,10 @@ class RepoPulseRepository(
         if (pending.isEmpty()) return@withContext 0
         var resolved = 0
         pending.forEach { entry ->
-            val res = if (entry.sourceType == SourceType.NPM.name) {
-                addNpmPackage(entry.rawInput)
-            } else {
-                addGitHubRepo(entry.rawInput)
+            val res = when (sourceTypeOf(entry.sourceType)) {
+                SourceType.NPM -> addNpmPackage(entry.rawInput)
+                SourceType.TOPIC -> addGitHubTopic(entry.rawInput)
+                SourceType.GITHUB -> addGitHubRepo(entry.rawInput)
             }
             if (res is RepoResult.Success) {
                 pendingDao.deleteById(entry.id)
@@ -284,12 +321,14 @@ class RepoPulseRepository(
             if (!networkMonitor.isCurrentlyOnline()) {
                 return@withContext RepoResult.Error("Offline — showing cached data.")
             }
-            if (existing.sourceType == SourceType.GITHUB.name) {
-                val parts = existing.fullName.split("/")
-                if (parts.size != 2) return@withContext RepoResult.Error("Invalid repository slug.")
-                fetchAndSaveGitHubRepo(parts[0], parts[1], existing = existing, emitAlerts = emitAlerts)
-            } else {
-                fetchAndSaveNpmPackage(existing.fullName, existing = existing, emitAlerts = emitAlerts)
+            when (sourceTypeOf(existing.sourceType)) {
+                SourceType.GITHUB -> {
+                    val parts = existing.fullName.split("/")
+                    if (parts.size != 2) return@withContext RepoResult.Error("Invalid repository slug.")
+                    fetchAndSaveGitHubRepo(parts[0], parts[1], existing = existing, emitAlerts = emitAlerts)
+                }
+                SourceType.NPM -> fetchAndSaveNpmPackage(existing.fullName, existing = existing, emitAlerts = emitAlerts)
+                SourceType.TOPIC -> fetchAndSaveGitHubTopic(existing.fullName, existing = existing, emitAlerts = emitAlerts)
             }
         }
 
@@ -311,15 +350,17 @@ class RepoPulseRepository(
         coroutineScope {
             val deferreds = items.map { item ->
                 async {
-                    if (item.sourceType == SourceType.GITHUB.name) {
-                        val parts = item.fullName.split("/")
-                        if (parts.size == 2) {
-                            fetchAndSaveGitHubRepoWithAlerts(parts[0], parts[1], item, emitAlerts)
-                        } else {
-                            Triple(RepoResult.Error("Invalid repo name"), emptyList<AlertEventEntity>(), false)
+                    when (sourceTypeOf(item.sourceType)) {
+                        SourceType.GITHUB -> {
+                            val parts = item.fullName.split("/")
+                            if (parts.size == 2) {
+                                fetchAndSaveGitHubRepoWithAlerts(parts[0], parts[1], item, emitAlerts)
+                            } else {
+                                Triple(RepoResult.Error("Invalid repo name"), emptyList<AlertEventEntity>(), false)
+                            }
                         }
-                    } else {
-                        fetchAndSaveNpmPackageWithAlerts(item.fullName, item, emitAlerts)
+                        SourceType.NPM -> fetchAndSaveNpmPackageWithAlerts(item.fullName, item, emitAlerts)
+                        SourceType.TOPIC -> fetchAndSaveGitHubTopicWithAlerts(item.fullName, item, emitAlerts)
                     }
                 }
             }
@@ -866,6 +907,10 @@ class RepoPulseRepository(
     suspend fun setNotifyCiRecoveries(enabled: Boolean) = preferencesManager.setNotifyCiRecoveries(enabled)
     suspend fun setNotifyNewReleases(enabled: Boolean) = preferencesManager.setNotifyNewReleases(enabled)
     suspend fun setThemeMode(mode: ThemeMode) = preferencesManager.setThemeMode(mode)
+    suspend fun setShowCiTab(enabled: Boolean) = preferencesManager.setShowCiTab(enabled)
+    suspend fun setGithubUsername(username: String) = preferencesManager.setGithubUsername(username)
+    suspend fun setStarsViewMode(mode: String) = preferencesManager.setStarsViewMode(mode)
+    suspend fun setSelectedStarListId(listId: String) = preferencesManager.setSelectedStarListId(listId)
 
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         discoverDao.clearAll()
@@ -907,10 +952,10 @@ class RepoPulseRepository(
                 val source = obj.optString("sourceType")
                 val name = obj.optString("fullName")
                 if (name.isBlank()) continue
-                val res = if (source == SourceType.NPM.name) {
-                    addNpmPackage(name)
-                } else {
-                    addGitHubRepo(name)
+                val res = when (WatchlistImportRouter.sourceOf(source)) {
+                    SourceType.NPM -> addNpmPackage(name)
+                    SourceType.TOPIC -> addGitHubTopic(name)
+                    SourceType.GITHUB -> addGitHubRepo(name)
                 }
                 if (res is RepoResult.Success) {
                     watchedDao.setPinned(res.data.id, obj.optBoolean("isPinned", false))
@@ -923,4 +968,271 @@ class RepoPulseRepository(
             RepoResult.Error("Invalid watchlist JSON format.")
         }
     }
+
+    suspend fun seedDiscoverItem(item: DiscoverCacheEntity) = withContext(Dispatchers.IO) {
+        val repoId = githubRepoId(item.fullName)
+        discoverDao.upsertAll(
+            listOf(
+                item.copy(
+                    id = repoId,
+                    sourceType = SourceType.GITHUB.name,
+                    cacheKey = item.cacheKey.ifBlank { "SEED:${item.fullName}" }
+                )
+            )
+        )
+    }
+
+    suspend fun refreshStarredNews(): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
+        val prefs = preferencesManager.preferences.first()
+        val hasToken = !cachedTokenRef.get().isNullOrBlank() || prefs.hasToken
+        val login = prefs.githubUsername.ifBlank { prefs.tokenUsername }
+        if (!hasToken && login.isBlank()) {
+            return@withContext RepoResult.Error(
+                "Add a GitHub username or token in Settings to load starred repositories.",
+                needsToken = true
+            )
+        }
+        val cacheLogin = login.ifBlank { "me" }
+        val cacheKey = starsCacheKey(cacheLogin)
+
+        if (!networkMonitor.isCurrentlyOnline()) {
+            val cached = discoverDao.getByCacheKeyRecent(cacheKey)
+            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
+            else RepoResult.Error("Offline — no starred repositories in local cache.")
+        }
+
+        val graphQlPayload = runCatching {
+            if (hasToken) apiFactory.gitHubGraphQl.fetchViewerStarsAndLists()
+            else apiFactory.gitHubGraphQl.fetchUserStarsAndLists(login)
+        }.getOrNull()
+
+        if (graphQlPayload != null) {
+            val resolvedLogin = graphQlPayload.login.ifBlank { cacheLogin }
+            persistStarLists(resolvedLogin, graphQlPayload.lists)
+            if (graphQlPayload.starred.isNotEmpty() || graphQlPayload.lists.isNotEmpty()) {
+                val entities = persistStarredNews(starsCacheKey(resolvedLogin), graphQlPayload.starred)
+                return@withContext RepoResult.Success(entities)
+            }
+        }
+
+        try {
+            val resp = if (hasToken) {
+                apiFactory.gitHubApi.getStarredRepositories()
+            } else {
+                apiFactory.gitHubApi.getUserStarredRepositories(login)
+            }
+            if (!resp.isSuccessful) {
+                val cached = discoverDao.getByCacheKeyRecent(cacheKey)
+                val code = resp.code()
+                val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
+                return@withContext if (cached.isNotEmpty() && !isRate) RepoResult.Success(cached)
+                else RepoResult.Error(
+                    if (isRate) "GitHub rate limit reached. Add a token in Settings for 5,000 req/hr."
+                    else "Unable to load starred repositories ($code).",
+                    isRateLimit = isRate,
+                    needsToken = code == 401
+                )
+            }
+            val news = resp.body().orEmpty().map { it.toStarredNews() }
+            RepoResult.Success(persistStarredNews(cacheKey, news))
+        } catch (e: Exception) {
+            val cached = discoverDao.getByCacheKeyRecent(cacheKey)
+            if (cached.isNotEmpty()) RepoResult.Success(cached)
+            else RepoResult.Error("Unable to load starred repositories: ${e.localizedMessage ?: "Network error"}")
+        }
+    }
+
+    suspend fun loadStarLists(): List<StarListSummary> = withContext(Dispatchers.IO) {
+        val prefs = preferencesManager.preferences.first()
+        val login = prefs.githubUsername.ifBlank { prefs.tokenUsername }.ifBlank { "me" }
+        discoverDao.getByCacheKey(starsListsMetaKey(login)).map { row ->
+            StarListSummary(
+                id = row.fullName,
+                name = row.description,
+                slug = row.languageOrKeywords,
+                itemCount = row.starsOrDownloads.toInt()
+            )
+        }
+    }
+
+    suspend fun refreshStarListItems(listId: String): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
+        if (listId.isBlank()) return@withContext RepoResult.Error("Select a star list first.")
+        val cacheKey = starListCacheKey(listId)
+        if (!networkMonitor.isCurrentlyOnline()) {
+            val cached = discoverDao.getByCacheKeyRecent(cacheKey)
+            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
+            else RepoResult.Error("Offline — no cached repositories for this list.")
+        }
+        val items = runCatching { apiFactory.gitHubGraphQl.fetchListItems(listId) }.getOrNull()
+        if (items == null) {
+            val cached = discoverDao.getByCacheKeyRecent(cacheKey)
+            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
+            else RepoResult.Error("Unable to load this star list. GraphQL access may require a token.")
+        }
+        val sorted = items.sortedByDescending { TimeFormatting.parseIsoToEpochMs(it.pushedAt) }
+        RepoResult.Success(persistStarredNews(cacheKey, sorted))
+    }
+
+    private suspend fun fetchAndSaveGitHubTopic(
+        slug: String,
+        existing: WatchedItemEntity?,
+        emitAlerts: Boolean
+    ): RepoResult<WatchedItemEntity> =
+        fetchAndSaveGitHubTopicWithAlerts(slug, existing, emitAlerts).first
+
+    private suspend fun fetchAndSaveGitHubTopicWithAlerts(
+        slug: String,
+        existing: WatchedItemEntity?,
+        emitAlerts: Boolean
+    ): Triple<RepoResult<WatchedItemEntity>, List<AlertEventEntity>, Boolean> {
+        return try {
+            val cacheKey = TopicSlugParser.cacheKey(slug)
+            val previousIds = discoverDao.getByCacheKeyRecent(cacheKey).map { githubRepoId(it.fullName) }.toSet()
+            val resp = apiFactory.gitHubApi.searchRepositories(
+                query = "topic:$slug",
+                sort = "updated",
+                order = "desc",
+                perPage = 30
+            )
+            if (!resp.isSuccessful) {
+                val code = resp.code()
+                val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
+                val msg = when {
+                    isRate -> "GitHub search rate limit reached. Add a personal token in Settings for 5,000 req/hr."
+                    else -> "GitHub topic search error ($code) for #$slug."
+                }
+                return Triple(RepoResult.Error(msg, isRateLimit = isRate), emptyList(), isRate)
+            }
+            val body = resp.body()
+            val now = System.currentTimeMillis()
+            val feed = body?.items.orEmpty().map { dto ->
+                val pushedMs = TimeFormatting.parseIsoToEpochMs(dto.pushedAt ?: dto.updatedAt)
+                DiscoverCacheEntity(
+                    id = "topic:$slug:gh:${dto.fullName}",
+                    sourceType = SourceType.GITHUB.name,
+                    fullName = dto.fullName,
+                    description = dto.description.orEmpty().ifBlank { "No description." },
+                    ownerOrScope = dto.owner.login,
+                    languageOrKeywords = dto.language.orEmpty().ifBlank { "Code" },
+                    starsOrDownloads = dto.stargazersCount,
+                    latestVersion = dto.defaultBranch,
+                    htmlUrl = dto.htmlUrl.ifBlank { "https://github.com/${dto.fullName}" },
+                    cacheKey = cacheKey,
+                    cachedAt = if (pushedMs > 0L) pushedMs else now,
+                    pushedAt = dto.pushedAt ?: dto.updatedAt.orEmpty()
+                )
+            }
+            discoverDao.deleteByCacheKey(cacheKey)
+            discoverDao.upsertAll(feed)
+
+            val newest = feed.firstOrNull()
+            val entity = WatchedItemEntity(
+                id = TopicSlugParser.watchId(slug),
+                sourceType = SourceType.TOPIC.name,
+                fullName = slug,
+                description = "GitHub topic #$slug · ${body?.totalCount ?: feed.size} repositories",
+                ownerOrScope = "topic",
+                languageOrKeywords = slug,
+                starsOrDownloads = (body?.totalCount ?: feed.size).toLong(),
+                weeklyDownloadTrendJson = existing?.weeklyDownloadTrendJson ?: "[]",
+                latestVersion = newest?.fullName ?: existing?.latestVersion.orEmpty().ifBlank { slug },
+                latestReleaseSummary = newest?.let { "Recently updated: ${it.fullName}" }
+                    ?: existing?.latestReleaseSummary.orEmpty(),
+                ciStatus = CiStatus.UNKNOWN.name,
+                openIssuesCount = 0,
+                defaultBranch = "topic",
+                isPinned = existing?.isPinned ?: false,
+                notificationsEnabled = existing?.notificationsEnabled ?: true,
+                lastSyncedAt = now,
+                htmlUrl = TopicSlugParser.htmlUrl(slug)
+            )
+            watchedDao.upsert(entity)
+
+            val createdAlerts = mutableListOf<AlertEventEntity>()
+            if (emitAlerts && existing != null && existing.notificationsEnabled && previousIds.isNotEmpty()) {
+                val newcomers = feed.filter { githubRepoId(it.fullName) !in previousIds }.take(5)
+                newcomers.forEach { repo ->
+                    createdAlerts.add(
+                        AlertEventEntity(
+                            watchedItemId = entity.id,
+                            itemTitle = "#$slug",
+                            alertType = AlertType.TOPIC_UPDATE.name,
+                            message = "${repo.fullName} is newly active in #$slug.",
+                            createdAt = now
+                        )
+                    )
+                }
+                if (createdAlerts.isNotEmpty()) {
+                    alertDao.insertAll(createdAlerts)
+                }
+            }
+            Triple(RepoResult.Success(entity), createdAlerts, false)
+        } catch (e: Exception) {
+            Triple(RepoResult.Error("Network error: ${e.localizedMessage ?: "Unable to reach GitHub"}"), emptyList(), false)
+        }
+    }
+
+    private suspend fun persistStarLists(login: String, lists: List<StarListSummary>) {
+        val cacheKey = starsListsMetaKey(login)
+        val now = System.currentTimeMillis()
+        val rows = lists.map { list ->
+            DiscoverCacheEntity(
+                id = "starlist:${list.id}",
+                sourceType = SourceType.GITHUB.name,
+                fullName = list.id,
+                description = list.name,
+                ownerOrScope = login,
+                languageOrKeywords = list.slug,
+                starsOrDownloads = list.itemCount.toLong(),
+                latestVersion = list.slug,
+                htmlUrl = "https://github.com/stars/$login/lists/${list.slug.ifBlank { list.id }}",
+                cacheKey = cacheKey,
+                cachedAt = now
+            )
+        }
+        discoverDao.deleteByCacheKey(cacheKey)
+        if (rows.isNotEmpty()) discoverDao.upsertAll(rows)
+    }
+
+    private suspend fun persistStarredNews(cacheKey: String, news: List<StarredRepoNews>): List<DiscoverCacheEntity> {
+        val entities = news.map { item ->
+            val pushedMs = TimeFormatting.parseIsoToEpochMs(item.pushedAt)
+            DiscoverCacheEntity(
+                id = "$cacheKey:gh:${item.fullName}",
+                sourceType = SourceType.GITHUB.name,
+                fullName = item.fullName,
+                description = item.description,
+                ownerOrScope = item.owner,
+                languageOrKeywords = item.language,
+                starsOrDownloads = item.stars,
+                latestVersion = item.latestReleaseTag.ifBlank { "—" },
+                htmlUrl = item.htmlUrl,
+                cacheKey = cacheKey,
+                cachedAt = if (pushedMs > 0L) pushedMs else System.currentTimeMillis(),
+                pushedAt = item.pushedAt,
+                latestReleaseTag = item.latestReleaseTag,
+                latestReleasePublishedAt = item.latestReleasePublishedAt
+            )
+        }
+        discoverDao.deleteByCacheKey(cacheKey)
+        if (entities.isNotEmpty()) discoverDao.upsertAll(entities)
+        return entities
+    }
+
+    private fun GitHubRepoDto.toStarredNews(): StarredRepoNews = StarredRepoNews(
+        fullName = fullName,
+        description = description.orEmpty().ifBlank { "No description." },
+        owner = owner.login,
+        language = language.orEmpty().ifBlank { "Code" },
+        stars = stargazersCount,
+        htmlUrl = htmlUrl.ifBlank { "https://github.com/$fullName" },
+        pushedAt = pushedAt ?: updatedAt.orEmpty(),
+        latestReleaseTag = "",
+        latestReleasePublishedAt = ""
+    )
+
+    private fun githubRepoId(fullName: String): String = "gh:$fullName"
+
+    private fun sourceTypeOf(raw: String): SourceType =
+        runCatching { SourceType.valueOf(raw) }.getOrDefault(SourceType.GITHUB)
 }
