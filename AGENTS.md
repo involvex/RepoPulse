@@ -4,6 +4,8 @@
 - Unit tests: `.\gradlew.bat :app:testDebugUnitTest` (Java 21 required for Robolectric SDK 36)
 - Debug APK: `.\gradlew.bat :app:assembleDebug`
 - Combined: `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`
+- GitHub CI: `.github/workflows/ci.yml` (PRs, `main`, dispatch)
+- GitHub Release: `.github/workflows/release.yml` (tag push or dispatch; publishes a debug APK)
 
 ## Layout
 - Single Android module in `app/`
@@ -24,9 +26,14 @@
 - Hiding the CI tab swaps the third destination to Stars; CI alerts and widgets stay enabled
 - `org.json` unit tests need Robolectric; JVM stubs are not mocked
 - Default `JAVA_HOME` on this machine may be Java 17; Robolectric SDK 36 needs Java 21
+- `debug.keystore` is committed so CI and GitHub debug releases share one signature
+- Release signing uses `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, optional `KEY_ALIAS` (default `upload`)
+- GitHub Releases currently publish `assembleDebug` APKs and do not need upload-key secrets
+- CI injects `VERSION_NAME` / `VERSION_CODE` from the release tag
 
 ## Current work
 - Topics on the watchlist, optional CI tab, and Stars/Lists news tab
+- GitHub CI and tag/dispatch release workflows
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
