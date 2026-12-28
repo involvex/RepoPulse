@@ -43,20 +43,20 @@ class GitHubGraphQlClient(
     }
 
     fun fetchUserStarsAndLists(login: String): StarsGraphQlPayload? {
-        val json = post(userStarsAndListsQuery(login)) ?: return null
+        val json = post(USER_STARS_AND_LISTS, JSONObject().put("login", login)) ?: return null
         val data = json.optJSONObject("data") ?: return null
         val user = data.optJSONObject("user") ?: return null
         return parseUserStarsAndLists(user)
     }
 
     fun fetchListItems(listId: String): List<StarredRepoNews>? {
-        val json = post(listItemsQuery(listId)) ?: return null
+        val json = post(LIST_ITEMS, JSONObject().put("listId", listId)) ?: return null
         val node = json.optJSONObject("data")?.optJSONObject("node") ?: return null
         return parseRepoNodes(node.optJSONObject("items")?.optJSONArray("nodes"))
     }
 
-    private fun post(query: String): JSONObject? {
-        val bodyJson = JSONObject().put("query", query).toString()
+    private fun post(query: String, variables: JSONObject = JSONObject()): JSONObject? {
+        val bodyJson = requestBody(query, variables)
         val request = Request.Builder()
             .url("https://api.github.com/graphql")
             .post(bodyJson.toRequestBody("application/json".toMediaType()))
@@ -82,7 +82,7 @@ class GitHubGraphQlClient(
             latestRelease { tagName publishedAt url }
         """.trimIndent()
 
-        private val VIEWER_STARS_AND_LISTS = """
+        internal val VIEWER_STARS_AND_LISTS = """
             query {
               viewer {
                 login
@@ -96,38 +96,39 @@ class GitHubGraphQlClient(
             }
         """.trimIndent()
 
-        private fun userStarsAndListsQuery(login: String): String {
-            val safeLogin = login.replace("\"", "")
-            return """
-                query {
-                  user(login: "$safeLogin") {
-                    login
-                    starredRepositories(first: 30, orderBy: {field: PUSHED_AT, direction: DESC}) {
-                      nodes { $REPO_FIELDS }
-                    }
-                    lists(first: 32) {
-                      nodes { id name slug items { totalCount } }
-                    }
-                  }
+        internal val USER_STARS_AND_LISTS = """
+            query(${'$'}login: String!) {
+              user(login: ${'$'}login) {
+                login
+                starredRepositories(first: 30, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                  nodes { $REPO_FIELDS }
                 }
-            """.trimIndent()
-        }
+                lists(first: 32) {
+                  nodes { id name slug items { totalCount } }
+                }
+              }
+            }
+        """.trimIndent()
 
-        private fun listItemsQuery(listId: String): String {
-            val safeId = listId.replace("\"", "")
-            return """
-                query {
-                  node(id: "$safeId") {
-                    ... on UserList {
-                      items(first: 50) {
-                        nodes {
-                          ... on Repository { $REPO_FIELDS }
-                        }
-                      }
+        internal val LIST_ITEMS = """
+            query(${'$'}listId: ID!) {
+              node(id: ${'$'}listId) {
+                ... on UserList {
+                  items(first: 50) {
+                    nodes {
+                      ... on Repository { $REPO_FIELDS }
                     }
                   }
                 }
-            """.trimIndent()
+              }
+            }
+        """.trimIndent()
+
+        fun requestBody(query: String, variables: JSONObject = JSONObject()): String {
+            return JSONObject()
+                .put("query", query)
+                .put("variables", variables)
+                .toString()
         }
 
         fun parseUserStarsAndLists(user: JSONObject): StarsGraphQlPayload {

@@ -36,6 +36,10 @@ class SyncWorker(
         // Keep daily trending npm cache warm for offline browsing & home-screen widget
         app.repository.refreshTrendingNpmCache()
 
+        if (!syncResult.offline && (prefs.hasToken || prefs.githubUsername.isNotBlank())) {
+            runCatching { app.repository.refreshStarredNews() }
+        }
+
         if (syncResult.newAlerts.isNotEmpty()) {
             NotificationHelper.postAlerts(
                 context = applicationContext,

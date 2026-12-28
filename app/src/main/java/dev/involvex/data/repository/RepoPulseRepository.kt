@@ -78,6 +78,7 @@ class RepoPulseRepository(
     private val filterDao = database.savedFilterDao()
     private val discoverDao = database.discoverCacheDao()
     private val pendingDao = database.pendingWatchDao()
+    private val releaseNoteDao = database.releaseNoteDao()
 
     val watchedItems: Flow<List<WatchedItemEntity>> = watchedDao.observeAll()
     val pendingWatches: Flow<List<PendingWatchEntity>> = pendingDao.observeAll()
@@ -93,6 +94,9 @@ class RepoPulseRepository(
     fun observeDiscoverItem(id: String): Flow<DiscoverCacheEntity?> = discoverDao.observeById(id)
     fun observeRunsForItem(itemId: String): Flow<List<WorkflowRunEntity>> =
         runDao.observeRunsForItem(itemId)
+
+    fun observeReleaseNotesForItem(itemId: String): Flow<List<ReleaseNoteEntity>> =
+        releaseNoteDao.observeNotesForItem(itemId)
 
     fun observeDiscoverCache(cacheKey: String): Flow<List<DiscoverCacheEntity>> =
         discoverDao.observeByCacheKey(cacheKey)
@@ -268,6 +272,7 @@ class RepoPulseRepository(
 
     suspend fun removeWatchedItem(id: String) = withContext(Dispatchers.IO) {
         runDao.deleteForItem(id)
+        releaseNoteDao.deleteForItem(id)
         watchedDao.deleteById(id)
     }
 
@@ -413,17 +418,20 @@ class RepoPulseRepository(
                 false
             )
             val id = "gh:${dto.fullName}"
-            val releaseResp = runCatching { apiFactory.gitHubApi.getLatestRelease(owner, repo) }.getOrNull()
-            val releaseDto = if (releaseResp?.isSuccessful == true) releaseResp.body() else null
-            val latestVersion = releaseDto?.tagName?.takeIf { it.isNotBlank() }
+            val cachedNotes = cacheGitHubReleaseNotes(owner, repo, id)
+            val latestCached = cachedNotes.firstOrNull()
+            val releaseDto = if (latestCached == null) {
+                val releaseResp = runCatching { apiFactory.gitHubApi.getLatestRelease(owner, repo) }.getOrNull()
+                if (releaseResp?.isSuccessful == true) releaseResp.body() else null
+            } else {
+                null
+            }
+            val latestVersion = latestCached?.version?.takeIf { it.isNotBlank() }
+                ?: releaseDto?.tagName?.takeIf { it.isNotBlank() }
                 ?: existing?.latestVersion.orEmpty().ifBlank { dto.defaultBranch }
-            val releaseSummary = releaseDto?.body?.lineSequence()
-                ?.map { it.trim() }
-                ?.filter { it.isNotBlank() }
-                ?.take(4)
-                ?.joinToString("\n")
-                ?.take(360)
-                ?: releaseDto?.name
+            val releaseSummary = latestCached?.let { ReleaseNoteMapper.summary(it.bodyMarkdown, it.title) }
+                ?.takeIf { it.isNotBlank() }
+                ?: releaseDto?.let { ReleaseNoteMapper.summary(it.body, it.name) }?.takeIf { it.isNotBlank() }
                 ?: existing?.latestReleaseSummary.orEmpty()
 
             val runsResp = runCatching { apiFactory.gitHubApi.getWorkflowRuns(owner, repo, perPage = 10) }.getOrNull()
@@ -482,11 +490,12 @@ class RepoPulseRepository(
                         )
                     }
                 }
-                if (releaseDto != null && existing.latestVersion.isNotBlank() &&
+                if ((latestCached != null || releaseDto != null) && existing.latestVersion.isNotBlank() &&
                     existing.latestVersion != latestVersion && latestVersion != dto.defaultBranch
                 ) {
-                    val releaseTitle = releaseDto.name?.trim()?.takeIf { it.isNotBlank() && it != latestVersion }
-                    val firstNoteLine = releaseDto.body?.lineSequence()
+                    val releaseTitle = (latestCached?.title ?: releaseDto?.name)?.trim()
+                        ?.takeIf { it.isNotBlank() && it != latestVersion }
+                    val firstNoteLine = (latestCached?.bodyMarkdown ?: releaseDto?.body)?.lineSequence()
                         ?.map { it.trim() }
                         ?.firstOrNull { it.isNotBlank() }
                         ?.take(140)
@@ -513,6 +522,27 @@ class RepoPulseRepository(
         } catch (e: Exception) {
             Triple(RepoResult.Error("Network error: ${e.localizedMessage ?: "Unable to reach GitHub"}"), emptyList(), false)
         }
+    }
+
+    private suspend fun cacheGitHubReleaseNotes(
+        owner: String,
+        repo: String,
+        itemId: String
+    ): List<ReleaseNoteEntity> {
+        val releasesResp = runCatching {
+            apiFactory.gitHubApi.getReleases(owner, repo, perPage = 10)
+        }.getOrNull()
+        if (releasesResp?.isSuccessful == true) {
+            val now = System.currentTimeMillis()
+            val notes = releasesResp.body().orEmpty().mapNotNull { dto ->
+                ReleaseNoteMapper.fromGitHub(dto, itemId, owner, repo, now)
+            }
+            if (notes.isNotEmpty()) {
+                releaseNoteDao.upsertAll(notes)
+            }
+            return notes
+        }
+        return releaseNoteDao.getNotesForItem(itemId)
     }
 
     private fun mapWorkflowRun(dto: GitHubWorkflowRunDto, itemId: String, fullName: String): WorkflowRunEntity {
@@ -915,6 +945,7 @@ class RepoPulseRepository(
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         discoverDao.clearAll()
         runDao.clearAll()
+        releaseNoteDao.clearAll()
     }
 
     suspend fun getCacheSizeLabel(): String = withContext(Dispatchers.IO) {

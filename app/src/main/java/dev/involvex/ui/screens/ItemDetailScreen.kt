@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.involvex.data.local.CiStatus
 import dev.involvex.data.local.DiscoverCacheEntity
+import dev.involvex.data.local.ReleaseNoteEntity
 import dev.involvex.data.local.SourceType
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.local.WorkflowRunEntity
@@ -88,6 +89,7 @@ fun ItemDetailScreen(
     onOpenSettings: () -> Unit = {},
     topicFeed: List<DiscoverCacheEntity> = emptyList(),
     watchedIds: Set<String> = emptySet(),
+    releaseNotes: List<ReleaseNoteEntity> = emptyList(),
     onOpenFeedRepo: (DiscoverCacheEntity) -> Unit = {},
     onToggleFeedWatch: (DiscoverCacheEntity) -> Unit = {},
     modifier: Modifier = Modifier
@@ -609,8 +611,72 @@ fun ItemDetailScreen(
                 }
             }
 
-            // GitHub Release Notes Summary
-            if (!isTopic && effectiveItem.latestReleaseSummary.isNotBlank()) {
+            // Cached GitHub release notes, with the latest summary as fallback
+            if (!isNpm && !isTopic && releaseNotes.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Release notes",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(releaseNotes.take(5), key = { it.id }) { note ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("release_note_${note.version}")
+                            .clickable {
+                                if (note.htmlUrl.isNotBlank()) {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(note.htmlUrl)).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                }
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = note.title.ifBlank { note.version },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = buildString {
+                                    append(note.version)
+                                    if (note.publishedAt > 0L) {
+                                        append(" · ")
+                                        append(TimeFormatting.relativeTime(note.publishedAt))
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (note.bodyMarkdown.isNotBlank()) {
+                                Text(
+                                    text = note.bodyMarkdown.lineSequence()
+                                        .map { it.trim() }
+                                        .filter { it.isNotBlank() }
+                                        .take(6)
+                                        .joinToString("\n")
+                                        .take(480),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (!isTopic && effectiveItem.latestReleaseSummary.isNotBlank()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,

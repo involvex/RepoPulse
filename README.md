@@ -1,6 +1,35 @@
 # RepoPulse
 
-Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and quick-glance widgets for GitHub repos and npm packages.
+Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and quick-glance widgets for GitHub repos, topics, and npm packages.
+
+## Features
+
+- **Watchlist** for GitHub repositories (`gh:owner/repo`), npm packages (`npm:package`), and GitHub topics (`topic:slug`)
+- **Discover** trending GitHub repos and npm packages, with filters and offline search against the local cache
+- **Item detail** with CI runs, npm download trends, topic feeds, and cached GitHub release notes
+- **CI dashboard** for watched GitHub repositories, including workflow re-runs when a token is saved
+- **Stars** news for starred repositories and GitHub star lists when the CI tab is hidden
+- **Alerts** and notifications for CI failures, recoveries, new releases, and topic feed updates
+- **Home-screen widgets** for CI health, the watchlist, trending npm packages, and recent updates
+
+## GitHub identity
+
+Public GitHub and npm APIs work without credentials, at GitHub's unauthenticated rate limit.
+
+- Save a GitHub personal access token in Settings for private repos, a higher rate limit, and workflow re-runs. The token is stored encrypted on device.
+- Save a GitHub username to load public starred repositories without a token.
+- Star lists require GraphQL (`viewer.lists` / `user.lists`) and a token for the signed-in user.
+
+When the CI tab is hidden in Settings, the third destination becomes Stars. CI alerts and widgets stay enabled.
+
+## Build
+
+Java 21 is required for Robolectric SDK 36 unit tests.
+
+```
+.\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:assembleDebug
+```
 
 ## CI
 
