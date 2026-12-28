@@ -71,9 +71,10 @@ class RepoPulsePulseWidget : GlanceAppWidget() {
 
     @Composable
     private fun PulseContent(items: List<WatchedItemEntity>) {
-        val passing = items.count { it.ciStatus == CiStatus.PASSING.name }
-        val failing = items.count { it.ciStatus == CiStatus.FAILING.name }
-        val running = items.count { it.ciStatus == CiStatus.RUNNING.name || it.ciStatus == CiStatus.QUEUED.name }
+        val counts = WidgetWatchPresentation.pulseCounts(items)
+        val passing = counts.passing
+        val failing = counts.failing
+        val running = counts.running
         val lastSync = items.maxOfOrNull { it.lastSyncedAt } ?: 0L
 
         Column(
@@ -125,7 +126,7 @@ class RepoPulsePulseWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$running active · ${items.size} watched",
+                    text = "$running active · ${counts.watchedCount} watched",
                     style = TextStyle(
                         color = ColorProvider(WidgetTextMuted),
                         fontSize = 10.sp
@@ -225,18 +226,23 @@ class RepoPulseStackWidget : GlanceAppWidget() {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Open RepoPulse to add repos or npm packages",
+                        text = "Open RepoPulse to add repos, topics, or npm packages",
                         style = TextStyle(color = ColorProvider(WidgetTextMuted), fontSize = 11.sp)
                     )
                 }
             } else {
                 items.forEach { item ->
-                    val statusColor = when (item.ciStatus) {
-                        CiStatus.PASSING.name -> WidgetEmerald
-                        CiStatus.FAILING.name -> WidgetCoral
-                        CiStatus.RUNNING.name -> WidgetCyan
-                        CiStatus.QUEUED.name -> WidgetAmber
-                        else -> WidgetTextMuted
+                    val row = WidgetWatchPresentation.stackRow(item)
+                    val statusColor = if (!row.usesCiColor) {
+                        if (item.sourceType == "TOPIC") WidgetAmber else WidgetTextMuted
+                    } else {
+                        when (item.ciStatus) {
+                            CiStatus.PASSING.name -> WidgetEmerald
+                            CiStatus.FAILING.name -> WidgetCoral
+                            CiStatus.RUNNING.name -> WidgetCyan
+                            CiStatus.QUEUED.name -> WidgetAmber
+                            else -> WidgetTextMuted
+                        }
                     }
                     Row(
                         modifier = GlanceModifier
@@ -253,7 +259,7 @@ class RepoPulseStackWidget : GlanceAppWidget() {
                         )
                         Spacer(modifier = GlanceModifier.width(6.dp))
                         Text(
-                            text = item.fullName,
+                            text = row.title,
                             maxLines = 1,
                             modifier = GlanceModifier.defaultWeight(),
                             style = TextStyle(
@@ -264,7 +270,7 @@ class RepoPulseStackWidget : GlanceAppWidget() {
                         )
                         Spacer(modifier = GlanceModifier.width(6.dp))
                         Text(
-                            text = item.latestVersion.take(10),
+                            text = row.trailing,
                             style = TextStyle(color = ColorProvider(WidgetTextMuted), fontSize = 10.sp)
                         )
                     }
