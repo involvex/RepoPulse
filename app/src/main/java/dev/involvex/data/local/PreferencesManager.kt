@@ -13,9 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "repopulse_prefs")
+internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "repopulse_prefs")
 
 data class RateLimitInfo(
     val remaining: Int = 60,
@@ -60,36 +61,42 @@ class PreferencesManager(private val context: Context) {
         val SELECTED_STAR_LIST_ID = stringPreferencesKey("selected_star_list_id")
     }
 
-    val preferences: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
-        val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.OLED_DARK.name
-        val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.OLED_DARK)
-        AppPreferences(
-            hasToken = !prefs[Keys.TOKEN_CIPHER].isNullOrBlank() && !prefs[Keys.TOKEN_IV].isNullOrBlank(),
-            tokenUsername = prefs[Keys.TOKEN_USERNAME].orEmpty(),
-            pollIntervalMinutes = prefs[Keys.POLL_INTERVAL_MINUTES] ?: 30,
-            notifyCiFailures = prefs[Keys.NOTIFY_CI_FAILURES] ?: true,
-            notifyCiRecoveries = prefs[Keys.NOTIFY_CI_RECOVERIES] ?: true,
-            notifyNewReleases = prefs[Keys.NOTIFY_NEW_RELEASES] ?: true,
-            themeMode = themeMode,
-            lastGlobalSyncAt = prefs[Keys.LAST_GLOBAL_SYNC_AT] ?: 0L,
-            rateLimit = RateLimitInfo(
-                remaining = prefs[Keys.RATE_LIMIT_REMAINING] ?: 60,
-                limit = prefs[Keys.RATE_LIMIT_LIMIT] ?: 60,
-                resetEpochSeconds = prefs[Keys.RATE_LIMIT_RESET] ?: 0L
-            ),
-            showCiTab = prefs[Keys.SHOW_CI_TAB] ?: true,
-            githubUsername = prefs[Keys.GITHUB_USERNAME].orEmpty().ifBlank { prefs[Keys.TOKEN_USERNAME].orEmpty() },
-            starsViewMode = prefs[Keys.STARS_VIEW_MODE] ?: "stars",
-            selectedStarListId = prefs[Keys.SELECTED_STAR_LIST_ID].orEmpty()
-        )
-    }
+    val preferences: Flow<AppPreferences> = context.dataStore.data
+        .onEach { prefs -> clearUndecryptableToken(prefs) }
+        .map { prefs ->
+            val themeStr = prefs[Keys.THEME_MODE] ?: ThemeMode.OLED_DARK.name
+            val themeMode = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.OLED_DARK)
+            val tokenReadable = readableToken(prefs) != null
+            AppPreferences(
+                hasToken = tokenReadable,
+                tokenUsername = if (tokenReadable) prefs[Keys.TOKEN_USERNAME].orEmpty() else "",
+                pollIntervalMinutes = prefs[Keys.POLL_INTERVAL_MINUTES] ?: 30,
+                notifyCiFailures = prefs[Keys.NOTIFY_CI_FAILURES] ?: true,
+                notifyCiRecoveries = prefs[Keys.NOTIFY_CI_RECOVERIES] ?: true,
+                notifyNewReleases = prefs[Keys.NOTIFY_NEW_RELEASES] ?: true,
+                themeMode = themeMode,
+                lastGlobalSyncAt = prefs[Keys.LAST_GLOBAL_SYNC_AT] ?: 0L,
+                rateLimit = RateLimitInfo(
+                    remaining = prefs[Keys.RATE_LIMIT_REMAINING] ?: 60,
+                    limit = prefs[Keys.RATE_LIMIT_LIMIT] ?: 60,
+                    resetEpochSeconds = prefs[Keys.RATE_LIMIT_RESET] ?: 0L
+                ),
+                showCiTab = prefs[Keys.SHOW_CI_TAB] ?: true,
+                githubUsername = prefs[Keys.GITHUB_USERNAME].orEmpty().ifBlank {
+                    if (tokenReadable) prefs[Keys.TOKEN_USERNAME].orEmpty() else ""
+                },
+                starsViewMode = prefs[Keys.STARS_VIEW_MODE] ?: "stars",
+                selectedStarListId = prefs[Keys.SELECTED_STAR_LIST_ID].orEmpty()
+            )
+        }
 
     suspend fun getDecryptedToken(): String? = withContext(Dispatchers.IO) {
         val prefs = context.dataStore.data.first()
-        val cipher = prefs[Keys.TOKEN_CIPHER]
-        val iv = prefs[Keys.TOKEN_IV]
-        if (cipher.isNullOrBlank() || iv.isNullOrBlank()) null
-        else TokenCrypto.decrypt(cipher, iv)
+        val token = readableToken(prefs)
+        if (token == null && hasStoredToken(prefs)) {
+            clearToken()
+        }
+        token
     }
 
     suspend fun saveToken(rawToken: String, username: String) = withContext(Dispatchers.IO) {
@@ -165,4 +172,21 @@ class PreferencesManager(private val context: Context) {
                 prefs[Keys.RATE_LIMIT_RESET] = resetEpochSeconds
             }
         }
+
+    private fun hasStoredToken(prefs: Preferences): Boolean {
+        return !prefs[Keys.TOKEN_CIPHER].isNullOrBlank() && !prefs[Keys.TOKEN_IV].isNullOrBlank()
+    }
+
+    private fun readableToken(prefs: Preferences): String? {
+        val cipher = prefs[Keys.TOKEN_CIPHER]
+        val iv = prefs[Keys.TOKEN_IV]
+        if (cipher.isNullOrBlank() || iv.isNullOrBlank()) return null
+        return TokenCrypto.decrypt(cipher, iv)
+    }
+
+    private suspend fun clearUndecryptableToken(prefs: Preferences) {
+        if (hasStoredToken(prefs) && readableToken(prefs) == null) {
+            clearToken()
+        }
+    }
 }

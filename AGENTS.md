@@ -25,6 +25,7 @@
 - Star lists have no REST API; GraphQL `viewer.lists` / `user.lists` is required
 - Hiding the CI tab swaps the third destination to Stars; CI alerts and widgets stay enabled
 - `org.json` unit tests need Robolectric; JVM stubs are not mocked
+- Robolectric does not provide `AndroidKeyStore`; token encrypt/decrypt round-trips need a device, while restore tests can seed undecryptable ciphertext
 - Default `JAVA_HOME` on this machine may be Java 17; Robolectric SDK 36 needs Java 21
 - `debug.keystore` is committed so CI and GitHub debug releases share one signature
 - Release signing uses `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, optional `KEY_ALIAS` (default `upload`)
@@ -34,7 +35,7 @@
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- v1.0.1 is published (`RepoPulse-v1.0.1-debug.apk`); leftover watchlist, Stars, widget, and README work shipped in that release.
+- v1.0.2 hardening: token backup/restore, unused plugin cleanup, and rate-limit-aware release-history refresh.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
@@ -42,6 +43,8 @@
 ## Learned workspace facts
 - Package `dev.involvex`, applicationId `dev.involvex.repopulse`
 - GitHub PAT stored encrypted in DataStore; public stars can use a saved username
+- Token DataStore `repopulse_prefs` is excluded from backup; undecryptable restored tokens are cleared on read
 - GitHub release notes cache in Room `release_notes` for watched repos; item detail reads that cache offline
+- Release history is fetched only when the cache is empty or `getLatestRelease` reports a new tag
 - Background sync refreshes Stars when a token or GitHub username is saved
 - GitHub dependency submission (`gradle/actions/setup-gradle`) graphs plugin, UTP, and unit-test classpaths, which is why those transitives appear as Dependabot alerts
