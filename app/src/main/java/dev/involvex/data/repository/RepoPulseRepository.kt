@@ -16,6 +16,7 @@ import dev.involvex.data.local.ThemeMode
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.local.WorkflowRunEntity
 import dev.involvex.data.remote.ApiClientFactory
+import dev.involvex.data.remote.GitHubReleaseDto
 import dev.involvex.data.remote.GitHubRepoDto
 import dev.involvex.data.remote.GitHubWorkflowRunDto
 import dev.involvex.data.remote.NetworkMonitor
@@ -418,14 +419,10 @@ class RepoPulseRepository(
                 false
             )
             val id = "gh:${dto.fullName}"
-            val cachedNotes = cacheGitHubReleaseNotes(owner, repo, id)
+            val releaseCache = cacheGitHubReleaseNotes(owner, repo, id)
+            val cachedNotes = releaseCache.notes
             val latestCached = cachedNotes.firstOrNull()
-            val releaseDto = if (latestCached == null) {
-                val releaseResp = runCatching { apiFactory.gitHubApi.getLatestRelease(owner, repo) }.getOrNull()
-                if (releaseResp?.isSuccessful == true) releaseResp.body() else null
-            } else {
-                null
-            }
+            val releaseDto = if (latestCached == null) releaseCache.latestRelease else null
             val latestVersion = latestCached?.version?.takeIf { it.isNotBlank() }
                 ?: releaseDto?.tagName?.takeIf { it.isNotBlank() }
                 ?: existing?.latestVersion.orEmpty().ifBlank { dto.defaultBranch }
@@ -524,11 +521,27 @@ class RepoPulseRepository(
         }
     }
 
+    private data class GitHubReleaseCache(
+        val notes: List<ReleaseNoteEntity>,
+        val latestRelease: GitHubReleaseDto?
+    )
+
     private suspend fun cacheGitHubReleaseNotes(
         owner: String,
         repo: String,
         itemId: String
-    ): List<ReleaseNoteEntity> {
+    ): GitHubReleaseCache {
+        val cached = releaseNoteDao.getNotesForItem(itemId)
+        val latestResp = runCatching {
+            apiFactory.gitHubApi.getLatestRelease(owner, repo)
+        }.getOrNull()
+        val latestRelease = if (latestResp?.isSuccessful == true) latestResp.body() else null
+        val latestTag = latestRelease?.tagName?.trim()?.takeIf { it.isNotBlank() }
+
+        if (!ReleaseNotesCachePolicy.shouldFetchHistory(cached.firstOrNull()?.version, latestTag)) {
+            return GitHubReleaseCache(cached, latestRelease)
+        }
+
         val releasesResp = runCatching {
             apiFactory.gitHubApi.getReleases(owner, repo, perPage = 10)
         }.getOrNull()
@@ -540,9 +553,10 @@ class RepoPulseRepository(
             if (notes.isNotEmpty()) {
                 releaseNoteDao.upsertAll(notes)
             }
-            return notes
+            val stored = releaseNoteDao.getNotesForItem(itemId)
+            return GitHubReleaseCache(stored.ifEmpty { notes }, latestRelease)
         }
-        return releaseNoteDao.getNotesForItem(itemId)
+        return GitHubReleaseCache(cached, latestRelease)
     }
 
     private fun mapWorkflowRun(dto: GitHubWorkflowRunDto, itemId: String, fullName: String): WorkflowRunEntity {

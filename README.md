@@ -16,7 +16,7 @@ Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and qu
 
 Public GitHub and npm APIs work without credentials, at GitHub's unauthenticated rate limit.
 
-- Save a GitHub personal access token in Settings for private repos, a higher rate limit, and workflow re-runs. The token is stored encrypted on device.
+- Save a GitHub personal access token in Settings for private repos, a higher rate limit, and workflow re-runs. The token is stored encrypted on device and is excluded from Android backup because the Keystore key cannot be restored.
 - Save a GitHub username to load public starred repositories without a token.
 - Star lists require GraphQL (`viewer.lists` / `user.lists`) and a token for the signed-in user.
 
