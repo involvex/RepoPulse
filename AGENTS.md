@@ -32,7 +32,7 @@
 - CI injects `VERSION_NAME` / `VERSION_CODE` from the release tag
 
 ## Current work
-- Topics on the watchlist, optional CI tab, and Stars/Lists news tab
+- v1.0.1 leftover work: cached GitHub release notes, Stars GraphQL variables, background Stars refresh, topic-aware Pulse/Stack widgets, README
 - GitHub CI and tag/dispatch release workflows
 
 ## Learned preferences
@@ -41,3 +41,5 @@
 ## Learned workspace facts
 - Package `dev.involvex`, applicationId `dev.involvex.repopulse`
 - GitHub PAT stored encrypted in DataStore; public stars can use a saved username
+- GitHub release notes cache in Room `release_notes` for watched repos; item detail reads that cache offline
+- Background sync refreshes Stars when a token or GitHub username is saved

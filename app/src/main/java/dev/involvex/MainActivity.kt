@@ -645,6 +645,8 @@ private fun RepoPulseShell(
                             .collectAsStateWithLifecycle(initialValue = null)
                         val runs by viewModel.repository.observeRunsForItem(args.itemId)
                             .collectAsStateWithLifecycle(initialValue = emptyList())
+                        val releaseNotes by viewModel.repository.observeReleaseNotesForItem(args.itemId)
+                            .collectAsStateWithLifecycle(initialValue = emptyList())
                         val topicSlug = item?.takeIf { it.sourceType == "TOPIC" }?.fullName
                         LaunchedEffect(topicSlug, item?.lastSyncedAt) {
                             if (!topicSlug.isNullOrBlank()) viewModel.loadTopicFeed(topicSlug)
@@ -666,6 +668,7 @@ private fun RepoPulseShell(
                             },
                             topicFeed = topicFeed,
                             watchedIds = watchedIds,
+                            releaseNotes = releaseNotes,
                             onOpenFeedRepo = { feedItem ->
                                 viewModel.openCachedRepo(feedItem) { id ->
                                     navController.navigate(ItemDetailRoute(id))

@@ -50,4 +50,37 @@ class GitHubGraphQlParserTest {
         assertEquals("Android", payload.lists.first().name)
         assertTrue(payload.lists.first().itemCount == 3)
     }
+
+    @Test
+    fun userAndListQueriesUseGraphQlVariables() {
+        assertTrue(GitHubGraphQlClient.USER_STARS_AND_LISTS.contains("\$login"))
+        assertTrue(GitHubGraphQlClient.USER_STARS_AND_LISTS.contains("user(login: \$login)"))
+        assertTrue(GitHubGraphQlClient.LIST_ITEMS.contains("\$listId"))
+        assertTrue(GitHubGraphQlClient.LIST_ITEMS.contains("node(id: \$listId)"))
+        assertTrue(!GitHubGraphQlClient.USER_STARS_AND_LISTS.contains("user(login: \""))
+        assertTrue(!GitHubGraphQlClient.LIST_ITEMS.contains("node(id: \""))
+    }
+
+    @Test
+    fun requestBodyKeepsUntrustedValuesInVariables() {
+        val login = "octo\"cat\\nadmin"
+        val listId = "UL_1\"} extra"
+        val userBody = JSONObject(
+            GitHubGraphQlClient.requestBody(
+                GitHubGraphQlClient.USER_STARS_AND_LISTS,
+                JSONObject().put("login", login)
+            )
+        )
+        val listBody = JSONObject(
+            GitHubGraphQlClient.requestBody(
+                GitHubGraphQlClient.LIST_ITEMS,
+                JSONObject().put("listId", listId)
+            )
+        )
+
+        assertEquals(login, userBody.getJSONObject("variables").getString("login"))
+        assertEquals(listId, listBody.getJSONObject("variables").getString("listId"))
+        assertTrue(!userBody.getString("query").contains(login))
+        assertTrue(!listBody.getString("query").contains(listId))
+    }
 }
