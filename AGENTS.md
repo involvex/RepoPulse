@@ -30,6 +30,7 @@
 - Release signing uses `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, optional `KEY_ALIAS` (default `upload`)
 - GitHub Releases currently publish `assembleDebug` APKs and do not need upload-key secrets
 - CI injects `VERSION_NAME` / `VERSION_CODE` from the release tag
+- Dependabot Maven alerts on `settings.gradle.kts` are AGP/UTP/Robolectric build transitives; patched versions are forced in `gradle/dependabot-overrides.gradle.kts`
 
 ## Current work
 - v1.0.1 leftover work: cached GitHub release notes, Stars GraphQL variables, background Stars refresh, topic-aware Pulse/Stack widgets, README
@@ -43,3 +44,4 @@
 - GitHub PAT stored encrypted in DataStore; public stars can use a saved username
 - GitHub release notes cache in Room `release_notes` for watched repos; item detail reads that cache offline
 - Background sync refreshes Stars when a token or GitHub username is saved
+- GitHub dependency submission (`gradle/actions/setup-gradle`) graphs plugin, UTP, and unit-test classpaths, which is why those transitives appear as Dependabot alerts
