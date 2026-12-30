@@ -9,6 +9,9 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+// UTP configs and Robolectric unit-test classpaths resolve outside the plugin classpath.
+apply(from = rootProject.file("gradle/dependabot-overrides.gradle.kts"))
+
 android {
   namespace = "dev.involvex"
   compileSdk { version = release(37) { minorApiLevel = 0 } }

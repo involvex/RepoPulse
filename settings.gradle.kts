@@ -1,4 +1,6 @@
 pluginManagement {
+  // Dependabot attributes Gradle/AGP transitives to this file. Patched versions are
+  // forced from gradle/dependabot-overrides.gradle.kts on the plugin and project classpaths.
   repositories {
     google {
       content {
