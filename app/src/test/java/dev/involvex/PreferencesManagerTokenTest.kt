@@ -47,8 +47,8 @@ class PreferencesManagerTokenTest {
     @Test
     fun undecryptableRestoredTokenIsClearedOnRead() = runBlocking {
         context.dataStore.edit { prefs ->
-            prefs[stringPreferencesKey("token_cipher")] = "cmVzdG9yZWQtY2lwaGVy"
-            prefs[stringPreferencesKey("token_iv")] = "cmVzdG9yZWQtaXY="
+            prefs[stringPreferencesKey("token_cipher")] = "restored-cipher"
+            prefs[stringPreferencesKey("token_iv")] = "restored-iv"
             prefs[stringPreferencesKey("token_username")] = "octocat"
         }
 
