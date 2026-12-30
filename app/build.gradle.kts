@@ -14,7 +14,7 @@ apply(from = rootProject.file("gradle/dependabot-overrides.gradle.kts"))
 
 android {
   namespace = "dev.involvex"
-  compileSdk { version = release(37) { minorApiLevel = 0 } }
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "dev.involvex.repopulse"

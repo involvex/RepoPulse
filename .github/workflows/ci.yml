@@ -34,7 +34,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           sdkmanager --install \
-            "platforms;android-37.0" \
+            "platforms;android-37.1" \
             "platforms;android-36" \
             "build-tools;37.0.0"
 
