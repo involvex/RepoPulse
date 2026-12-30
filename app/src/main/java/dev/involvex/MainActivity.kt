@@ -190,6 +190,8 @@ private fun RepoPulseShell(
     val discoverQuery by viewModel.discoverQuery.collectAsStateWithLifecycle()
     val discoverItems by viewModel.discoverItems.collectAsStateWithLifecycle()
     val discoverLoading by viewModel.discoverLoading.collectAsStateWithLifecycle()
+    val discoverLoadingMore by viewModel.discoverLoadingMore.collectAsStateWithLifecycle()
+    val discoverHasMore by viewModel.discoverHasMore.collectAsStateWithLifecycle()
     val discoverError by viewModel.discoverError.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
 
@@ -198,6 +200,8 @@ private fun RepoPulseShell(
     val starsItems by viewModel.starsItems.collectAsStateWithLifecycle()
     val starLists by viewModel.starLists.collectAsStateWithLifecycle()
     val starsLoading by viewModel.starsLoading.collectAsStateWithLifecycle()
+    val starsLoadingMore by viewModel.starsLoadingMore.collectAsStateWithLifecycle()
+    val starsHasMore by viewModel.starsHasMore.collectAsStateWithLifecycle()
     val starsError by viewModel.starsError.collectAsStateWithLifecycle()
     val topicFeed by viewModel.topicFeed.collectAsStateWithLifecycle()
 
@@ -523,6 +527,8 @@ private fun RepoPulseShell(
                             items = discoverItems,
                             watchedIds = watchedIds,
                             isLoading = discoverLoading,
+                            isLoadingMore = discoverLoadingMore,
+                            hasMore = discoverHasMore,
                             errorMessage = discoverError,
                             isOnline = isOnline,
                             onSourceChange = { viewModel.setDiscoverSource(it) },
@@ -535,6 +541,7 @@ private fun RepoPulseShell(
                             onResetFilters = { viewModel.resetDiscoverFilters() },
                             onQueryChange = { viewModel.setDiscoverQuery(it) },
                             onSearch = { viewModel.loadDiscover() },
+                            onLoadMore = { viewModel.loadMoreDiscover() },
                             onToggleWatch = { viewModel.toggleWatchFromDiscover(it) },
                             onWatchTopic = { viewModel.watchDiscoverTopic(it) },
                             onItemClick = { discoverItem ->
@@ -559,11 +566,14 @@ private fun RepoPulseShell(
                             selectedListId = prefs.selectedStarListId,
                             watchedIds = watchedIds,
                             isLoading = starsLoading,
+                            isLoadingMore = starsLoadingMore,
+                            hasMore = starsHasMore,
                             errorMessage = starsError,
                             hasIdentity = prefs.hasToken || prefs.githubUsername.isNotBlank(),
                             onViewModeChange = { viewModel.setStarsViewMode(it) },
                             onSelectList = { viewModel.selectStarList(it) },
                             onRefresh = { viewModel.loadStars(forceNetwork = true) },
+                            onLoadMore = { viewModel.loadMoreStars() },
                             onOpenSettings = { navigateTopLevel(SettingsRoute) },
                             onItemClick = { item ->
                                 viewModel.openCachedRepo(item) { id ->

@@ -75,6 +75,7 @@ import dev.involvex.data.local.DiscoverCacheEntity
 import dev.involvex.data.local.SourceType
 import dev.involvex.data.repository.TimeFormatting
 import dev.involvex.ui.components.EmptyStatePanel
+import dev.involvex.ui.components.LoadMoreFooter
 import dev.involvex.ui.components.SkeletonCard
 import dev.involvex.ui.components.SourcePill
 
@@ -92,6 +93,8 @@ fun DiscoverScreen(
     items: List<DiscoverCacheEntity>,
     watchedIds: Set<String>,
     isLoading: Boolean,
+    isLoadingMore: Boolean = false,
+    hasMore: Boolean = false,
     errorMessage: String?,
     isOnline: Boolean,
     onSourceChange: (SourceType) -> Unit,
@@ -104,6 +107,7 @@ fun DiscoverScreen(
     onResetFilters: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onToggleWatch: (DiscoverCacheEntity) -> Unit,
     onWatchTopic: (String) -> Unit = {},
     onItemClick: (DiscoverCacheEntity) -> Unit,
@@ -553,6 +557,14 @@ fun DiscoverScreen(
                         onClick = { onItemClick(item) },
                         onOpenExternal = { onOpenExternal(item.htmlUrl) },
                         onToggleWatch = { onToggleWatch(item) }
+                    )
+                }
+                item {
+                    LoadMoreFooter(
+                        hasMore = hasMore && isOnline,
+                        isLoading = isLoadingMore,
+                        onLoadMore = onLoadMore,
+                        testTag = "discover_load_more"
                     )
                 }
                 item { Spacer(modifier = Modifier.height(72.dp)) }

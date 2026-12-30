@@ -21,6 +21,7 @@ import dev.involvex.data.remote.GitHubRepoDto
 import dev.involvex.data.remote.GitHubWorkflowRunDto
 import dev.involvex.data.remote.NetworkMonitor
 import dev.involvex.data.remote.StarListSummary
+import dev.involvex.data.remote.StarListsPagePayload
 import dev.involvex.data.remote.StarredRepoNews
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -80,6 +81,7 @@ class RepoPulseRepository(
     private val discoverDao = database.discoverCacheDao()
     private val pendingDao = database.pendingWatchDao()
     private val releaseNoteDao = database.releaseNoteDao()
+    private val starsCacheLoginRef = AtomicReference("me")
 
     val watchedItems: Flow<List<WatchedItemEntity>> = watchedDao.observeAll()
     val pendingWatches: Flow<List<PendingWatchEntity>> = pendingDao.observeAll()
@@ -689,16 +691,24 @@ class RepoPulseRepository(
         minStars: Int = 0,
         tag: String = "All",
         query: String = "",
-        sort: String = "stars"
-    ): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
+        sort: String = "stars",
+        page: Int = 1,
+        append: Boolean = false
+    ): RepoResult<PagedDiscoverResult> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim().lowercase()
         val cleanTag = tag.trim().lowercase()
         val cleanLang = language.trim().lowercase()
         val cacheKey = "GITHUB:$cleanLang:$daysBack:$minStars:$cleanTag:$cleanQuery:$sort"
+        val safePage = page.coerceAtLeast(1)
 
         if (!networkMonitor.isCurrentlyOnline()) {
+            if (append) {
+                return@withContext RepoResult.Error("Offline — connect to load more repositories.")
+            }
             val exactCached = discoverDao.getByCacheKey(cacheKey)
-            if (exactCached.isNotEmpty()) return@withContext RepoResult.Success(exactCached)
+            if (exactCached.isNotEmpty()) {
+                return@withContext RepoResult.Success(PagedDiscoverResult(exactCached, hasMore = false))
+            }
 
             val searched = discoverDao.searchCache(
                 sourceType = SourceType.GITHUB.name,
@@ -715,8 +725,11 @@ class RepoPulseRepository(
             }
 
             val fallback = if (searched.isNotEmpty()) searched else discoverDao.getLatestBySource(SourceType.GITHUB.name, 30)
-            return@withContext if (fallback.isNotEmpty()) RepoResult.Success(fallback)
-            else RepoResult.Error("Offline — no matching repositories found in local cache.")
+            return@withContext if (fallback.isNotEmpty()) {
+                RepoResult.Success(PagedDiscoverResult(fallback, hasMore = false))
+            } else {
+                RepoResult.Error("Offline — no matching repositories found in local cache.")
+            }
         }
 
         try {
@@ -737,22 +750,31 @@ class RepoPulseRepository(
 
             val finalQuery = if (terms.isEmpty()) "stars:>500" else terms.joinToString(" ")
             val gitHubSort = if (sort == "updated") "updated" else "stars"
+            val pageSize = DiscoverPageMerge.GITHUB_SEARCH_PAGE_SIZE
             val resp = apiFactory.gitHubApi.searchRepositories(
                 query = finalQuery,
                 sort = gitHubSort,
                 order = "desc",
-                perPage = 30
+                perPage = pageSize,
+                page = safePage
             )
 
             if (!resp.isSuccessful) {
                 val code = resp.code()
                 val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
+                if (append) {
+                    return@withContext RepoResult.Error(
+                        if (isRate) "GitHub search rate limit reached. Add a personal token in Settings for 5,000 req/hr."
+                        else "GitHub search error ($code).",
+                        isRateLimit = isRate
+                    )
+                }
                 val cached = discoverDao.getByCacheKey(cacheKey)
                     .ifEmpty { discoverDao.searchCache(SourceType.GITHUB.name, cleanQuery, minStars.toLong()) }
                     .ifEmpty { discoverDao.getLatestBySource(SourceType.GITHUB.name, 20) }
 
                 return@withContext if (cached.isNotEmpty() && !isRate) {
-                    RepoResult.Success(cached)
+                    RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
                 } else {
                     RepoResult.Error(
                         if (isRate) "GitHub search rate limit reached. Add a personal token in Settings for 5,000 req/hr."
@@ -763,7 +785,9 @@ class RepoPulseRepository(
             }
 
             val now = System.currentTimeMillis()
-            val entities = resp.body()?.items.orEmpty().map { dto ->
+            val body = resp.body()
+            val rawItems = body?.items.orEmpty()
+            val entities = rawItems.map { dto ->
                 DiscoverCacheEntity(
                     id = "gh:${dto.fullName}",
                     sourceType = SourceType.GITHUB.name,
@@ -779,27 +803,56 @@ class RepoPulseRepository(
                 )
             }
 
-            discoverDao.deleteByCacheKey(cacheKey)
-            discoverDao.upsertAll(entities)
-            RepoResult.Success(entities)
+            persistDiscoverPage(cacheKey, entities, append)
+            val hasMore = DiscoverPageMerge.hasMoreOffsetPage(
+                page = safePage,
+                pageSize = pageSize,
+                returnedCount = rawItems.size,
+                totalCount = body?.totalCount,
+                maxAccessible = DiscoverPageMerge.GITHUB_SEARCH_MAX_RESULTS
+            )
+            RepoResult.Success(
+                PagedDiscoverResult(
+                    items = entities,
+                    hasMore = hasMore,
+                    page = safePage
+                )
+            )
         } catch (e: Exception) {
+            if (append) {
+                return@withContext RepoResult.Error("Unable to load more repositories: ${e.localizedMessage ?: "Network error"}")
+            }
             val cached = discoverDao.getByCacheKey(cacheKey)
                 .ifEmpty { discoverDao.searchCache(SourceType.GITHUB.name, cleanQuery, minStars.toLong()) }
                 .ifEmpty { discoverDao.getLatestBySource(SourceType.GITHUB.name, 20) }
-            if (cached.isNotEmpty()) RepoResult.Success(cached)
+            if (cached.isNotEmpty()) RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
             else RepoResult.Error("Unable to load repositories: ${e.localizedMessage ?: "Network error"}")
         }
     }
 
-    suspend fun refreshTrendingNpmCache(): RepoResult<List<DiscoverCacheEntity>> =
-        discoverNpmInternal(searchText = "typescript vite react zod", cacheKey = DAILY_TRENDING_NPM_KEY, size = 12, minDownloads = 0L)
+    suspend fun refreshTrendingNpmCache(): RepoResult<List<DiscoverCacheEntity>> {
+        return when (
+            val result = discoverNpmInternal(
+                searchText = "typescript vite react zod",
+                cacheKey = DAILY_TRENDING_NPM_KEY,
+                size = 12,
+                minDownloads = 0L
+            )
+        ) {
+            is RepoResult.Success -> RepoResult.Success(result.data.items)
+            is RepoResult.QueuedOffline -> result
+            is RepoResult.Error -> result
+        }
+    }
 
     suspend fun discoverNpm(
         query: String = "",
         minDownloads: Long = 0L,
         tag: String = "All",
-        sort: String = "downloads"
-    ): RepoResult<List<DiscoverCacheEntity>> {
+        sort: String = "downloads",
+        page: Int = 1,
+        append: Boolean = false
+    ): RepoResult<PagedDiscoverResult> {
         val cleanQuery = query.trim()
         val cleanTag = if (tag != "All" && tag.isNotBlank()) tag.trim().lowercase() else ""
         val searchTokens = buildList {
@@ -810,11 +863,16 @@ class RepoPulseRepository(
         }
 
         val cacheKey = "NPM:$minDownloads:$cleanTag:${cleanQuery.lowercase()}:$sort"
+        val size = DiscoverPageMerge.NPM_SEARCH_PAGE_SIZE
+        val safePage = page.coerceAtLeast(1)
         return discoverNpmInternal(
             searchText = searchTokens,
             cacheKey = cacheKey,
-            size = 24,
-            minDownloads = minDownloads
+            size = size,
+            minDownloads = minDownloads,
+            from = (safePage - 1) * size,
+            page = safePage,
+            append = append
         )
     }
 
@@ -822,11 +880,19 @@ class RepoPulseRepository(
         searchText: String,
         cacheKey: String,
         size: Int,
-        minDownloads: Long = 0L
-    ): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
+        minDownloads: Long = 0L,
+        from: Int = 0,
+        page: Int = 1,
+        append: Boolean = false
+    ): RepoResult<PagedDiscoverResult> = withContext(Dispatchers.IO) {
         if (!networkMonitor.isCurrentlyOnline()) {
+            if (append) {
+                return@withContext RepoResult.Error("Offline — connect to load more packages.")
+            }
             val exactCached = discoverDao.getByCacheKey(cacheKey)
-            if (exactCached.isNotEmpty()) return@withContext RepoResult.Success(exactCached)
+            if (exactCached.isNotEmpty()) {
+                return@withContext RepoResult.Success(PagedDiscoverResult(exactCached, hasMore = false))
+            }
 
             val searched = discoverDao.searchCache(
                 sourceType = SourceType.NPM.name,
@@ -835,21 +901,31 @@ class RepoPulseRepository(
                 limit = 30
             )
             val fallback = if (searched.isNotEmpty()) searched else discoverDao.getLatestBySource(SourceType.NPM.name, size)
-            return@withContext if (fallback.isNotEmpty()) RepoResult.Success(fallback)
-            else RepoResult.Error("Offline — no matching npm packages in local cache.")
+            return@withContext if (fallback.isNotEmpty()) {
+                RepoResult.Success(PagedDiscoverResult(fallback, hasMore = false))
+            } else {
+                RepoResult.Error("Offline — no matching npm packages in local cache.")
+            }
         }
 
         try {
-            val resp = apiFactory.npmRegistryApi.searchPackages(text = searchText, size = size)
+            val resp = apiFactory.npmRegistryApi.searchPackages(text = searchText, size = size, from = from)
             if (!resp.isSuccessful) {
+                if (append) {
+                    return@withContext RepoResult.Error("npm search error (${resp.code()}).")
+                }
                 val cached = discoverDao.getByCacheKey(cacheKey)
                     .ifEmpty { discoverDao.getLatestBySource(SourceType.NPM.name, size) }
-                return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
-                else RepoResult.Error("npm search error (${resp.code()}).")
+                return@withContext if (cached.isNotEmpty()) {
+                    RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
+                } else {
+                    RepoResult.Error("npm search error (${resp.code()}).")
+                }
             }
 
             val now = System.currentTimeMillis()
-            val pkgs = resp.body()?.objects.orEmpty().map { it.pkg }.filter { it.name.isNotBlank() }
+            val rawObjects = resp.body()?.objects.orEmpty()
+            val pkgs = rawObjects.map { it.pkg }.filter { it.name.isNotBlank() }
             val entities = coroutineScope {
                 pkgs.map { pkg ->
                     async {
@@ -878,14 +954,39 @@ class RepoPulseRepository(
             }.filter { it.starsOrDownloads >= minDownloads }
                 .sortedByDescending { it.starsOrDownloads }
 
-            discoverDao.deleteByCacheKey(cacheKey)
-            discoverDao.upsertAll(entities)
-            RepoResult.Success(entities)
+            persistDiscoverPage(cacheKey, entities, append)
+            RepoResult.Success(
+                PagedDiscoverResult(
+                    items = entities,
+                    hasMore = DiscoverPageMerge.hasMoreOffsetPage(
+                        page = page,
+                        pageSize = size,
+                        returnedCount = rawObjects.size
+                    ),
+                    page = page
+                )
+            )
         } catch (e: Exception) {
+            if (append) {
+                return@withContext RepoResult.Error("Unable to load more packages: ${e.localizedMessage ?: "Network error"}")
+            }
             val cached = discoverDao.getByCacheKey(cacheKey)
                 .ifEmpty { discoverDao.getLatestBySource(SourceType.NPM.name, size) }
-            if (cached.isNotEmpty()) RepoResult.Success(cached)
+            if (cached.isNotEmpty()) RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
             else RepoResult.Error("Unable to search npm: ${e.localizedMessage ?: "Network error"}")
+        }
+    }
+
+    private suspend fun persistDiscoverPage(
+        cacheKey: String,
+        entities: List<DiscoverCacheEntity>,
+        append: Boolean
+    ) {
+        if (!append) {
+            discoverDao.deleteByCacheKey(cacheKey)
+        }
+        if (entities.isNotEmpty()) {
+            discoverDao.upsertAll(entities)
         }
     }
 
@@ -1027,7 +1128,12 @@ class RepoPulseRepository(
         )
     }
 
-    suspend fun refreshStarredNews(): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
+    suspend fun refreshStarredNews(
+        after: String? = null,
+        restPage: Int = 1,
+        append: Boolean = false,
+        useGraphQl: Boolean = true
+    ): RepoResult<PagedDiscoverResult> = withContext(Dispatchers.IO) {
         val prefs = preferencesManager.preferences.first()
         val hasToken = !cachedTokenRef.get().isNullOrBlank() || prefs.hasToken
         val login = prefs.githubUsername.ifBlank { prefs.tokenUsername }
@@ -1038,58 +1144,125 @@ class RepoPulseRepository(
             )
         }
         val cacheLogin = login.ifBlank { "me" }
-        val cacheKey = starsCacheKey(cacheLogin)
+        if (!append) {
+            starsCacheLoginRef.set(cacheLogin)
+        }
+        val cacheKey = starsCacheKey(if (append) starsCacheLoginRef.get().ifBlank { cacheLogin } else cacheLogin)
 
         if (!networkMonitor.isCurrentlyOnline()) {
+            if (append) {
+                return@withContext RepoResult.Error("Offline — connect to load more starred repositories.")
+            }
             val cached = discoverDao.getByCacheKeyRecent(cacheKey)
-            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
-            else RepoResult.Error("Offline — no starred repositories in local cache.")
+            return@withContext if (cached.isNotEmpty()) {
+                RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
+            } else {
+                RepoResult.Error("Offline — no starred repositories in local cache.")
+            }
         }
 
-        val graphQlPayload = runCatching {
-            if (hasToken) apiFactory.gitHubGraphQl.fetchViewerStarsAndLists()
-            else apiFactory.gitHubGraphQl.fetchUserStarsAndLists(login)
-        }.getOrNull()
+        if (append && useGraphQl) {
+            val starredPage = runCatching {
+                if (hasToken) apiFactory.gitHubGraphQl.fetchViewerStarred(after)
+                else apiFactory.gitHubGraphQl.fetchUserStarred(login, after)
+            }.getOrNull()
+            if (starredPage != null) {
+                val entities = persistStarredNews(cacheKey, starredPage.starred, replace = false)
+                return@withContext RepoResult.Success(
+                    PagedDiscoverResult(
+                        items = entities,
+                        hasMore = starredPage.page.hasNextPage,
+                        endCursor = starredPage.page.endCursor,
+                        restPage = restPage,
+                        usedGraphQl = true
+                    )
+                )
+            }
+            return@withContext RepoResult.Error("Unable to load more starred repositories.")
+        }
 
-        if (graphQlPayload != null) {
-            val resolvedLogin = graphQlPayload.login.ifBlank { cacheLogin }
-            persistStarLists(resolvedLogin, graphQlPayload.lists)
-            if (graphQlPayload.starred.isNotEmpty() || graphQlPayload.lists.isNotEmpty()) {
-                val entities = persistStarredNews(starsCacheKey(resolvedLogin), graphQlPayload.starred)
-                return@withContext RepoResult.Success(entities)
+        if (!append) {
+            val graphQlPayload = runCatching {
+                if (hasToken) apiFactory.gitHubGraphQl.fetchViewerStarsAndLists()
+                else apiFactory.gitHubGraphQl.fetchUserStarsAndLists(login)
+            }.getOrNull()
+
+            if (graphQlPayload != null) {
+                val resolvedLogin = graphQlPayload.login.ifBlank { cacheLogin }
+                starsCacheLoginRef.set(resolvedLogin)
+                val lists = collectStarLists(hasToken, login, graphQlPayload.lists, graphQlPayload.listsPage.hasNextPage, graphQlPayload.listsPage.endCursor)
+                persistStarLists(resolvedLogin, lists)
+                if (graphQlPayload.starred.isNotEmpty() || lists.isNotEmpty()) {
+                    val entities = persistStarredNews(starsCacheKey(resolvedLogin), graphQlPayload.starred, replace = true)
+                    return@withContext RepoResult.Success(
+                        PagedDiscoverResult(
+                            items = entities,
+                            hasMore = graphQlPayload.starredPage.hasNextPage,
+                            endCursor = graphQlPayload.starredPage.endCursor,
+                            restPage = 1,
+                            usedGraphQl = true
+                        )
+                    )
+                }
             }
         }
 
         try {
+            val page = restPage.coerceAtLeast(1)
             val resp = if (hasToken) {
-                apiFactory.gitHubApi.getStarredRepositories()
+                apiFactory.gitHubApi.getStarredRepositories(page = page)
             } else {
-                apiFactory.gitHubApi.getUserStarredRepositories(login)
+                apiFactory.gitHubApi.getUserStarredRepositories(login, page = page)
             }
             if (!resp.isSuccessful) {
+                if (append) {
+                    val code = resp.code()
+                    val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
+                    return@withContext RepoResult.Error(
+                        if (isRate) "GitHub rate limit reached. Add a token in Settings for 5,000 req/hr."
+                        else "Unable to load more starred repositories ($code).",
+                        isRateLimit = isRate,
+                        needsToken = code == 401
+                    )
+                }
                 val cached = discoverDao.getByCacheKeyRecent(cacheKey)
                 val code = resp.code()
                 val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
-                return@withContext if (cached.isNotEmpty() && !isRate) RepoResult.Success(cached)
-                else RepoResult.Error(
-                    if (isRate) "GitHub rate limit reached. Add a token in Settings for 5,000 req/hr."
-                    else "Unable to load starred repositories ($code).",
-                    isRateLimit = isRate,
-                    needsToken = code == 401
-                )
+                return@withContext if (cached.isNotEmpty() && !isRate) {
+                    RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
+                } else {
+                    RepoResult.Error(
+                        if (isRate) "GitHub rate limit reached. Add a token in Settings for 5,000 req/hr."
+                        else "Unable to load starred repositories ($code).",
+                        isRateLimit = isRate,
+                        needsToken = code == 401
+                    )
+                }
             }
-            val news = resp.body().orEmpty().map { it.toStarredNews() }
-            RepoResult.Success(persistStarredNews(cacheKey, news))
+            val body = resp.body().orEmpty()
+            val news = body.map { it.toStarredNews() }
+            val entities = persistStarredNews(cacheKey, news, replace = !append)
+            RepoResult.Success(
+                PagedDiscoverResult(
+                    items = entities,
+                    hasMore = body.size >= DiscoverPageMerge.STARS_REST_PAGE_SIZE,
+                    restPage = page,
+                    usedGraphQl = false
+                )
+            )
         } catch (e: Exception) {
+            if (append) {
+                return@withContext RepoResult.Error("Unable to load more starred repositories: ${e.localizedMessage ?: "Network error"}")
+            }
             val cached = discoverDao.getByCacheKeyRecent(cacheKey)
-            if (cached.isNotEmpty()) RepoResult.Success(cached)
+            if (cached.isNotEmpty()) RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
             else RepoResult.Error("Unable to load starred repositories: ${e.localizedMessage ?: "Network error"}")
         }
     }
 
     suspend fun loadStarLists(): List<StarListSummary> = withContext(Dispatchers.IO) {
         val prefs = preferencesManager.preferences.first()
-        val login = prefs.githubUsername.ifBlank { prefs.tokenUsername }.ifBlank { "me" }
+        val login = prefs.githubUsername.ifBlank { prefs.tokenUsername }.ifBlank { starsCacheLoginRef.get() }.ifBlank { "me" }
         discoverDao.getByCacheKey(starsListsMetaKey(login)).map { row ->
             StarListSummary(
                 id = row.fullName,
@@ -1100,22 +1273,70 @@ class RepoPulseRepository(
         }
     }
 
-    suspend fun refreshStarListItems(listId: String): RepoResult<List<DiscoverCacheEntity>> = withContext(Dispatchers.IO) {
+    suspend fun refreshStarListItems(
+        listId: String,
+        after: String? = null,
+        append: Boolean = false
+    ): RepoResult<PagedDiscoverResult> = withContext(Dispatchers.IO) {
         if (listId.isBlank()) return@withContext RepoResult.Error("Select a star list first.")
         val cacheKey = starListCacheKey(listId)
         if (!networkMonitor.isCurrentlyOnline()) {
+            if (append) {
+                return@withContext RepoResult.Error("Offline — connect to load more repositories from this list.")
+            }
             val cached = discoverDao.getByCacheKeyRecent(cacheKey)
-            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
-            else RepoResult.Error("Offline — no cached repositories for this list.")
+            return@withContext if (cached.isNotEmpty()) {
+                RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
+            } else {
+                RepoResult.Error("Offline — no cached repositories for this list.")
+            }
         }
-        val items = runCatching { apiFactory.gitHubGraphQl.fetchListItems(listId) }.getOrNull()
-        if (items == null) {
+        val payload = runCatching { apiFactory.gitHubGraphQl.fetchListItems(listId, after) }.getOrNull()
+        if (payload == null) {
+            if (append) {
+                return@withContext RepoResult.Error("Unable to load more repositories from this list.")
+            }
             val cached = discoverDao.getByCacheKeyRecent(cacheKey)
-            return@withContext if (cached.isNotEmpty()) RepoResult.Success(cached)
-            else RepoResult.Error("Unable to load this star list. GraphQL access may require a token.")
+            return@withContext if (cached.isNotEmpty()) {
+                RepoResult.Success(PagedDiscoverResult(cached, hasMore = false))
+            } else {
+                RepoResult.Error("Unable to load this star list. GraphQL access may require a token.")
+            }
         }
-        val sorted = items.sortedByDescending { TimeFormatting.parseIsoToEpochMs(it.pushedAt) }
-        RepoResult.Success(persistStarredNews(cacheKey, sorted))
+        val sorted = payload.items.sortedByDescending { TimeFormatting.parseIsoToEpochMs(it.pushedAt) }
+        val entities = persistStarredNews(cacheKey, sorted, replace = !append)
+        RepoResult.Success(
+            PagedDiscoverResult(
+                items = entities,
+                hasMore = payload.page.hasNextPage,
+                endCursor = payload.page.endCursor,
+                usedGraphQl = true
+            )
+        )
+    }
+
+    private fun collectStarLists(
+        hasToken: Boolean,
+        login: String,
+        firstPage: List<StarListSummary>,
+        hasNextPage: Boolean,
+        endCursor: String?
+    ): List<StarListSummary> {
+        val lists = firstPage.toMutableList()
+        var cursor = endCursor
+        var more = hasNextPage
+        var pages = 1
+        while (more && !cursor.isNullOrBlank() && pages < 10) {
+            val next: StarListsPagePayload = runCatching {
+                if (hasToken) apiFactory.gitHubGraphQl.fetchViewerLists(cursor)
+                else apiFactory.gitHubGraphQl.fetchUserLists(login, cursor)
+            }.getOrNull() ?: break
+            lists += next.lists
+            more = next.page.hasNextPage
+            cursor = next.page.endCursor
+            pages++
+        }
+        return lists.distinctBy { it.id }
     }
 
     private suspend fun fetchAndSaveGitHubTopic(
@@ -1239,7 +1460,11 @@ class RepoPulseRepository(
         if (rows.isNotEmpty()) discoverDao.upsertAll(rows)
     }
 
-    private suspend fun persistStarredNews(cacheKey: String, news: List<StarredRepoNews>): List<DiscoverCacheEntity> {
+    private suspend fun persistStarredNews(
+        cacheKey: String,
+        news: List<StarredRepoNews>,
+        replace: Boolean = true
+    ): List<DiscoverCacheEntity> {
         val entities = news.map { item ->
             val pushedMs = TimeFormatting.parseIsoToEpochMs(item.pushedAt)
             DiscoverCacheEntity(
@@ -1259,7 +1484,9 @@ class RepoPulseRepository(
                 latestReleasePublishedAt = item.latestReleasePublishedAt
             )
         }
-        discoverDao.deleteByCacheKey(cacheKey)
+        if (replace) {
+            discoverDao.deleteByCacheKey(cacheKey)
+        }
         if (entities.isNotEmpty()) discoverDao.upsertAll(entities)
         return entities
     }

@@ -83,4 +83,83 @@ class GitHubGraphQlParserTest {
         assertTrue(!userBody.getString("query").contains(login))
         assertTrue(!listBody.getString("query").contains(listId))
     }
+
+    @Test
+    fun parsesStarredAndListPageCursors() {
+        val user = JSONObject(
+            """
+            {
+              "login": "involvex",
+              "starredRepositories": {
+                "pageInfo": { "hasNextPage": true, "endCursor": "Y3Vyc29yOjMw" },
+                "nodes": [
+                  {
+                    "nameWithOwner": "square/okhttp",
+                    "description": "HTTP client",
+                    "url": "https://github.com/square/okhttp",
+                    "stargazerCount": 45000,
+                    "pushedAt": "2026-12-01T00:00:00Z",
+                    "primaryLanguage": { "name": "Kotlin" },
+                    "latestRelease": { "tagName": "v5.0.0", "publishedAt": "2026-11-01T00:00:00Z" }
+                  }
+                ]
+              },
+              "lists": {
+                "pageInfo": { "hasNextPage": true, "endCursor": "bGlzdHM6MzI=" },
+                "nodes": [
+                  { "id": "UL_1", "name": "Android", "slug": "android", "items": { "totalCount": 3 } }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        val payload = GitHubGraphQlClient.parseUserStarsAndLists(user)
+        assertTrue(payload.starredPage.hasNextPage)
+        assertEquals("Y3Vyc29yOjMw", payload.starredPage.endCursor)
+        assertTrue(payload.listsPage.hasNextPage)
+        assertEquals("bGlzdHM6MzI=", payload.listsPage.endCursor)
+    }
+
+    @Test
+    fun missingPageInfoDefaultsToNoNextPage() {
+        val user = JSONObject(
+            """
+            {
+              "login": "involvex",
+              "starredRepositories": { "nodes": [] },
+              "lists": { "nodes": [] }
+            }
+            """.trimIndent()
+        )
+
+        val payload = GitHubGraphQlClient.parseUserStarsAndLists(user)
+        assertTrue(!payload.starredPage.hasNextPage)
+        assertEquals(null, payload.starredPage.endCursor)
+        assertTrue(!payload.listsPage.hasNextPage)
+    }
+
+    @Test
+    fun starQueriesRequestPageInfoAndAfterCursors() {
+        assertTrue(GitHubGraphQlClient.VIEWER_STARS_AND_LISTS.contains("pageInfo { hasNextPage endCursor }"))
+        assertTrue(GitHubGraphQlClient.USER_STARS_AND_LISTS.contains("after: \$starredAfter"))
+        assertTrue(GitHubGraphQlClient.USER_STARS_AND_LISTS.contains("after: \$listsAfter"))
+        assertTrue(GitHubGraphQlClient.LIST_ITEMS.contains("after: \$after"))
+        assertTrue(GitHubGraphQlClient.LIST_ITEMS.contains("pageInfo { hasNextPage endCursor }"))
+        assertTrue(GitHubGraphQlClient.VIEWER_STARRED.contains("\$starredAfter"))
+        assertTrue(GitHubGraphQlClient.USER_LISTS.contains("\$listsAfter"))
+    }
+
+    @Test
+    fun requestBodyKeepsStarCursorsInVariables() {
+        val cursor = "Y3Vyc29yOjMw\"} extra"
+        val body = JSONObject(
+            GitHubGraphQlClient.requestBody(
+                GitHubGraphQlClient.VIEWER_STARRED,
+                JSONObject().put("starredAfter", cursor)
+            )
+        )
+        assertEquals(cursor, body.getJSONObject("variables").getString("starredAfter"))
+        assertTrue(!body.getString("query").contains(cursor))
+    }
 }

@@ -18,6 +18,7 @@
 - Manual DI in `RepoPulseApp`; one `RepoPulseViewModel`
 - Watchlist ids: `gh:owner/repo`, `npm:package`, `topic:slug`
 - Discover/star feeds cache in Room `discover_cache` by `cacheKey`
+- Discover and Stars load-more append later pages under the same cache key; pull-to-refresh and `SyncWorker` still replace page 1
 - GitHub REST in `GitHubApiService`; star lists use GraphQL (`GitHubGraphQlClient`)
 
 ## Gotchas
@@ -35,7 +36,7 @@
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- v1.0.2 hardening: token backup/restore, unused plugin cleanup, and rate-limit-aware release-history refresh.
+- Pagination pair: Discover and Stars & Lists can load later pages without wiping the first-page cache.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device

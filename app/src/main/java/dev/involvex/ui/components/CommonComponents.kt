@@ -521,4 +521,37 @@ fun AddItemDialog(
     )
 }
 
+@Composable
+fun LoadMoreFooter(
+    hasMore: Boolean,
+    isLoading: Boolean,
+    onLoadMore: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    if (!hasMore && !isLoading) return
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(24.dp)
+                    .testTag("${testTag}_loading"),
+                strokeWidth = 2.dp
+            )
+        } else {
+            OutlinedButton(
+                onClick = onLoadMore,
+                modifier = Modifier.testTag(testTag)
+            ) {
+                Text("Load more")
+            }
+        }
+    }
+}
+
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

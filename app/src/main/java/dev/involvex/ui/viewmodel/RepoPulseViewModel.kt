@@ -15,6 +15,8 @@ import dev.involvex.data.local.SourceType
 import dev.involvex.data.local.ThemeMode
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.local.WorkflowRunEntity
+import dev.involvex.data.repository.DiscoverPageMerge
+import dev.involvex.data.repository.PagedDiscoverResult
 import dev.involvex.data.repository.RepoPulseRepository
 import dev.involvex.data.repository.RepoResult
 import dev.involvex.data.repository.StarterStack
@@ -252,6 +254,14 @@ class RepoPulseViewModel(
     private val _discoverError = MutableStateFlow<String?>(null)
     val discoverError: StateFlow<String?> = _discoverError.asStateFlow()
 
+    private val _discoverPage = MutableStateFlow(1)
+    private val _discoverHasMore = MutableStateFlow(false)
+    val discoverHasMore: StateFlow<Boolean> = _discoverHasMore.asStateFlow()
+
+    private val _discoverLoadingMore = MutableStateFlow(false)
+    val discoverLoadingMore: StateFlow<Boolean> = _discoverLoadingMore.asStateFlow()
+    private var discoverLoadGeneration = 0
+
     // CI Dashboard filter state
     private val _ciDashboardFilter = MutableStateFlow("ALL") // ALL, FAILING, PASSING, RUNNING, QUEUED
     val ciDashboardFilter: StateFlow<String> = _ciDashboardFilter.asStateFlow()
@@ -283,6 +293,18 @@ class RepoPulseViewModel(
 
     private val _starsError = MutableStateFlow<String?>(null)
     val starsError: StateFlow<String?> = _starsError.asStateFlow()
+
+    private val _starsHasMore = MutableStateFlow(false)
+    val starsHasMore: StateFlow<Boolean> = _starsHasMore.asStateFlow()
+
+    private val _starsLoadingMore = MutableStateFlow(false)
+    val starsLoadingMore: StateFlow<Boolean> = _starsLoadingMore.asStateFlow()
+
+    private var starsEndCursor: String? = null
+    private var starsRestPage: Int = 1
+    private var starsUsedGraphQl: Boolean = false
+    private var starListEndCursor: String? = null
+    private var starsLoadGeneration = 0
 
     private val _topicFeed = MutableStateFlow<List<DiscoverCacheEntity>>(emptyList())
     val topicFeed: StateFlow<List<DiscoverCacheEntity>> = _topicFeed.asStateFlow()
@@ -534,9 +556,13 @@ class RepoPulseViewModel(
     }
 
     fun loadDiscover() {
+        val generation = ++discoverLoadGeneration
         viewModelScope.launch {
             _discoverLoading.value = true
+            _discoverLoadingMore.value = false
             _discoverError.value = null
+            _discoverPage.value = 1
+            _discoverHasMore.value = false
             val res = when (_discoverSource.value) {
                 SourceType.GITHUB, SourceType.TOPIC -> repository.discoverGitHub(
                     language = _discoverLanguage.value,
@@ -553,10 +579,55 @@ class RepoPulseViewModel(
                     sort = _discoverSort.value
                 )
             }
+            if (generation != discoverLoadGeneration) return@launch
             _discoverLoading.value = false
             when (res) {
                 is RepoResult.Success -> {
-                    _discoverItems.value = res.data
+                    _discoverItems.value = res.data.items
+                    _discoverHasMore.value = res.data.hasMore
+                    _discoverPage.value = res.data.page
+                    if (_discoverSource.value == SourceType.NPM) updateWidgets()
+                }
+                is RepoResult.QueuedOffline -> Unit
+                is RepoResult.Error -> _discoverError.value = res.message
+            }
+        }
+    }
+
+    fun loadMoreDiscover() {
+        if (_discoverLoading.value || _discoverLoadingMore.value || !_discoverHasMore.value) return
+        val generation = discoverLoadGeneration
+        viewModelScope.launch {
+            _discoverLoadingMore.value = true
+            _discoverError.value = null
+            val nextPage = _discoverPage.value + 1
+            val res = when (_discoverSource.value) {
+                SourceType.GITHUB, SourceType.TOPIC -> repository.discoverGitHub(
+                    language = _discoverLanguage.value,
+                    daysBack = _discoverDaysBack.value,
+                    minStars = _discoverMinStars.value,
+                    tag = _discoverTag.value,
+                    query = _discoverQuery.value,
+                    sort = _discoverSort.value,
+                    page = nextPage,
+                    append = true
+                )
+                SourceType.NPM -> repository.discoverNpm(
+                    query = _discoverQuery.value,
+                    minDownloads = _discoverMinDownloads.value,
+                    tag = _discoverTag.value,
+                    sort = _discoverSort.value,
+                    page = nextPage,
+                    append = true
+                )
+            }
+            if (generation != discoverLoadGeneration) return@launch
+            _discoverLoadingMore.value = false
+            when (res) {
+                is RepoResult.Success -> {
+                    _discoverItems.value = DiscoverPageMerge.merge(_discoverItems.value, res.data.items)
+                    _discoverHasMore.value = res.data.hasMore
+                    _discoverPage.value = nextPage
                     if (_discoverSource.value == SourceType.NPM) updateWidgets()
                 }
                 is RepoResult.QueuedOffline -> Unit
@@ -678,14 +749,22 @@ class RepoPulseViewModel(
     }
 
     fun loadStars(forceNetwork: Boolean = true) {
+        val generation = ++starsLoadGeneration
         viewModelScope.launch {
             _starsLoading.value = true
+            _starsLoadingMore.value = false
             _starsError.value = null
+            _starsHasMore.value = false
+            starsEndCursor = null
+            starsRestPage = 1
+            starsUsedGraphQl = false
+            starListEndCursor = null
             val prefs = repository.preferences.first()
             val mode = StarsViewMode.fromPref(prefs.starsViewMode)
             if (!forceNetwork) {
                 _starLists.value = repository.loadStarLists()
             }
+            var listFeed = false
             val result = if (mode == StarsViewMode.LISTS) {
                 val listsResult = repository.refreshStarredNews()
                 _starLists.value = repository.loadStarLists()
@@ -696,6 +775,7 @@ class RepoPulseViewModel(
                     if (prefs.selectedStarListId.isBlank()) {
                         repository.setSelectedStarListId(selected)
                     }
+                    listFeed = true
                     repository.refreshStarListItems(selected)
                 }
             } else {
@@ -703,9 +783,10 @@ class RepoPulseViewModel(
                     _starLists.value = repository.loadStarLists()
                 }
             }
+            if (generation != starsLoadGeneration) return@launch
             _starsLoading.value = false
             when (result) {
-                is RepoResult.Success -> _starsItems.value = result.data
+                is RepoResult.Success -> applyStarsPage(result.data, listFeed = listFeed, replace = true)
                 is RepoResult.QueuedOffline -> Unit
                 is RepoResult.Error -> {
                     _starsError.value = result.message
@@ -714,6 +795,52 @@ class RepoPulseViewModel(
                     }
                 }
             }
+        }
+    }
+
+    fun loadMoreStars() {
+        if (_starsLoading.value || _starsLoadingMore.value || !_starsHasMore.value) return
+        val generation = starsLoadGeneration
+        viewModelScope.launch {
+            _starsLoadingMore.value = true
+            _starsError.value = null
+            val prefs = repository.preferences.first()
+            val mode = StarsViewMode.fromPref(prefs.starsViewMode)
+            val selected = prefs.selectedStarListId.ifBlank { _starLists.value.firstOrNull()?.id.orEmpty() }
+            val listFeed = mode == StarsViewMode.LISTS && selected.isNotBlank()
+            val result = if (listFeed) {
+                repository.refreshStarListItems(selected, after = starListEndCursor, append = true)
+            } else {
+                repository.refreshStarredNews(
+                    after = starsEndCursor,
+                    restPage = starsRestPage + 1,
+                    append = true,
+                    useGraphQl = starsUsedGraphQl
+                )
+            }
+            if (generation != starsLoadGeneration) return@launch
+            _starsLoadingMore.value = false
+            when (result) {
+                is RepoResult.Success -> applyStarsPage(result.data, listFeed = listFeed, replace = false)
+                is RepoResult.QueuedOffline -> Unit
+                is RepoResult.Error -> _starsError.value = result.message
+            }
+        }
+    }
+
+    private fun applyStarsPage(page: PagedDiscoverResult, listFeed: Boolean, replace: Boolean) {
+        _starsItems.value = if (replace) {
+            page.items
+        } else {
+            DiscoverPageMerge.merge(_starsItems.value, page.items) { it.fullName }
+        }
+        _starsHasMore.value = page.hasMore
+        if (listFeed) {
+            starListEndCursor = page.endCursor
+        } else {
+            starsEndCursor = page.endCursor
+            starsRestPage = page.restPage
+            starsUsedGraphQl = page.usedGraphQl
         }
     }
 

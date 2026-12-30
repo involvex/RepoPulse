@@ -1,12 +1,10 @@
 # Roadmap
 
-**Last reviewed:** 2026-12-30 · **Open GitHub issues:** none · **Baseline:** 29 unit tests green (`:app:testDebugUnitTest`, JDK 21)
+**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 37 unit tests green (`:app:testDebugUnitTest`, JDK 21)
 
 ## Now
 
 - [ ] **Share-to-watch + launcher shortcuts** (S) — `MainActivity` only handles `MAIN/LAUNCHER`; `openAddDialog()` and the input parsers in `RepoPulseRepository` already exist. Add an `ACTION_SEND` (`text/plain`) intent filter that extracts `github.com/owner/repo` / `npmjs.com/package/<name>` / raw input and prefills the Add dialog, plus `res/xml/shortcuts.xml` for Sync all and Discover using existing ViewModel actions. · verify: parser unit tests + Robolectric intent test; `:app:assembleDebug`
-- [ ] **Load more in Discover (GitHub + npm)** (M) — `searchRepositories(perPage = 30)` has no `page`, `searchPackages(size)` has no `from`; `discoverGitHub()`/`discoverNpm()` replace the cache key each time. Append subsequent pages under the same cache key without deleting earlier pages, add `loadMoreDiscover()` in the ViewModel and a list footer in `DiscoverScreen`; keep offline cache behaviour unchanged. · verify: repository page-merge/dedupe test (MockWebServer or fake service) + Compose footer test
-- [ ] **Load more in Stars & Lists (GraphQL cursors)** (M) — `GitHubGraphQl.kt` hardcodes `starredRepositories(first: 30)`, `lists(first: 32)`, `items(first: 50)` with no `pageInfo`/`after`; the REST fallbacks already accept `page`. Add `pageInfo { hasNextPage endCursor }`, carry cursors through `StarsGraphQlPayload`, append pages in `refreshStarredNews()` / `refreshStarListItems()`, add "Load more" in `StarsScreen`. · verify: extend `GitHubGraphQlParserTest` with cursor fixtures; `:app:testDebugUnitTest`
 - [ ] **CI run jobs & failed-step breakdown** (S–M) — `WorkflowRunDetailSheet` shows run metadata only; no jobs call exists. Add `GET repos/{owner}/{repo}/actions/runs/{runId}/jobs` (`jobs[].name/conclusion/steps[]`), DTO + repository method, load on sheet open, list failed steps and counts, keep "open on GitHub". · verify: Moshi parse test with sample jobs JSON + Compose test
 - [ ] **Test seams + first repository/DAO/Compose suites** (M, enabler) — Room, repository, ViewModel and UI still lack a full suite. Make `ApiClientFactory` base URLs configurable (or extract interfaces), add `mockwebserver`/`room-testing` test deps, in-memory Room DAO tests, sync/alert/release-alert tests, and Robolectric Compose tests using existing `testTag`s (Add dialog, watchlist empty state, settings theme switch). · verify: `:app:testDebugUnitTest`
 
@@ -39,3 +37,5 @@
 - [x] Cached GitHub release history on `release_notes`; item detail reads the cache offline. History is refetched only when the cache is empty or the latest tag changes.
 - [x] Backup rules exclude the token DataStore; undecryptable restored tokens are cleared so `hasToken` stays false.
 - [x] Unused `logging-interceptor`, `google-services`, and `secrets` plugin wiring removed.
+- [x] Load more in Discover for GitHub and npm; later pages append under the same cache key.
+- [x] Load more in Stars & Lists with GraphQL cursors; background sync still replaces the first page only.

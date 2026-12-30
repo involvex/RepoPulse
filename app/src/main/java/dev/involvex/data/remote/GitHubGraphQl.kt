@@ -26,33 +26,100 @@ data class StarListSummary(
     val itemCount: Int
 )
 
+data class GraphQlPageInfo(
+    val hasNextPage: Boolean = false,
+    val endCursor: String? = null
+)
+
 data class StarsGraphQlPayload(
     val login: String,
     val starred: List<StarredRepoNews>,
-    val lists: List<StarListSummary>
+    val lists: List<StarListSummary>,
+    val starredPage: GraphQlPageInfo = GraphQlPageInfo(),
+    val listsPage: GraphQlPageInfo = GraphQlPageInfo()
+)
+
+data class StarredPagePayload(
+    val starred: List<StarredRepoNews>,
+    val page: GraphQlPageInfo = GraphQlPageInfo()
+)
+
+data class StarListsPagePayload(
+    val lists: List<StarListSummary>,
+    val page: GraphQlPageInfo = GraphQlPageInfo()
+)
+
+data class StarListItemsPayload(
+    val items: List<StarredRepoNews>,
+    val page: GraphQlPageInfo = GraphQlPageInfo()
 )
 
 class GitHubGraphQlClient(
     private val client: OkHttpClient
 ) {
-    fun fetchViewerStarsAndLists(): StarsGraphQlPayload? {
-        val json = post(VIEWER_STARS_AND_LISTS) ?: return null
+    fun fetchViewerStarsAndLists(
+        starredAfter: String? = null,
+        listsAfter: String? = null
+    ): StarsGraphQlPayload? {
+        val json = post(VIEWER_STARS_AND_LISTS, cursorVariables(starredAfter, listsAfter)) ?: return null
         val data = json.optJSONObject("data") ?: return null
         val viewer = data.optJSONObject("viewer") ?: return null
         return parseUserStarsAndLists(viewer)
     }
 
-    fun fetchUserStarsAndLists(login: String): StarsGraphQlPayload? {
-        val json = post(USER_STARS_AND_LISTS, JSONObject().put("login", login)) ?: return null
+    fun fetchUserStarsAndLists(
+        login: String,
+        starredAfter: String? = null,
+        listsAfter: String? = null
+    ): StarsGraphQlPayload? {
+        val variables = cursorVariables(starredAfter, listsAfter).put("login", login)
+        val json = post(USER_STARS_AND_LISTS, variables) ?: return null
         val data = json.optJSONObject("data") ?: return null
         val user = data.optJSONObject("user") ?: return null
         return parseUserStarsAndLists(user)
     }
 
-    fun fetchListItems(listId: String): List<StarredRepoNews>? {
-        val json = post(LIST_ITEMS, JSONObject().put("listId", listId)) ?: return null
+    fun fetchViewerStarred(after: String?): StarredPagePayload? {
+        val json = post(VIEWER_STARRED, JSONObject().put("starredAfter", after ?: JSONObject.NULL)) ?: return null
+        val viewer = json.optJSONObject("data")?.optJSONObject("viewer") ?: return null
+        return parseStarredPage(viewer)
+    }
+
+    fun fetchUserStarred(login: String, after: String?): StarredPagePayload? {
+        val variables = JSONObject()
+            .put("login", login)
+            .put("starredAfter", after ?: JSONObject.NULL)
+        val json = post(USER_STARRED, variables) ?: return null
+        val user = json.optJSONObject("data")?.optJSONObject("user") ?: return null
+        return parseStarredPage(user)
+    }
+
+    fun fetchViewerLists(after: String?): StarListsPagePayload? {
+        val json = post(VIEWER_LISTS, JSONObject().put("listsAfter", after ?: JSONObject.NULL)) ?: return null
+        val viewer = json.optJSONObject("data")?.optJSONObject("viewer") ?: return null
+        return parseListsPage(viewer)
+    }
+
+    fun fetchUserLists(login: String, after: String?): StarListsPagePayload? {
+        val variables = JSONObject()
+            .put("login", login)
+            .put("listsAfter", after ?: JSONObject.NULL)
+        val json = post(USER_LISTS, variables) ?: return null
+        val user = json.optJSONObject("data")?.optJSONObject("user") ?: return null
+        return parseListsPage(user)
+    }
+
+    fun fetchListItems(listId: String, after: String? = null): StarListItemsPayload? {
+        val variables = JSONObject()
+            .put("listId", listId)
+            .put("after", after ?: JSONObject.NULL)
+        val json = post(LIST_ITEMS, variables) ?: return null
         val node = json.optJSONObject("data")?.optJSONObject("node") ?: return null
-        return parseRepoNodes(node.optJSONObject("items")?.optJSONArray("nodes"))
+        val items = node.optJSONObject("items")
+        return StarListItemsPayload(
+            items = parseRepoNodes(items?.optJSONArray("nodes")),
+            page = parsePageInfo(items)
+        )
     }
 
     private fun post(query: String, variables: JSONObject = JSONObject()): JSONObject? {
@@ -83,13 +150,15 @@ class GitHubGraphQlClient(
         """.trimIndent()
 
         internal val VIEWER_STARS_AND_LISTS = """
-            query {
+            query(${'$'}starredAfter: String, ${'$'}listsAfter: String) {
               viewer {
                 login
-                starredRepositories(first: 30, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                starredRepositories(first: 30, after: ${'$'}starredAfter, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                  pageInfo { hasNextPage endCursor }
                   nodes { $REPO_FIELDS }
                 }
-                lists(first: 32) {
+                lists(first: 32, after: ${'$'}listsAfter) {
+                  pageInfo { hasNextPage endCursor }
                   nodes { id name slug items { totalCount } }
                 }
               }
@@ -97,13 +166,59 @@ class GitHubGraphQlClient(
         """.trimIndent()
 
         internal val USER_STARS_AND_LISTS = """
-            query(${'$'}login: String!) {
+            query(${'$'}login: String!, ${'$'}starredAfter: String, ${'$'}listsAfter: String) {
               user(login: ${'$'}login) {
                 login
-                starredRepositories(first: 30, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                starredRepositories(first: 30, after: ${'$'}starredAfter, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                  pageInfo { hasNextPage endCursor }
                   nodes { $REPO_FIELDS }
                 }
-                lists(first: 32) {
+                lists(first: 32, after: ${'$'}listsAfter) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { id name slug items { totalCount } }
+                }
+              }
+            }
+        """.trimIndent()
+
+        internal val VIEWER_STARRED = """
+            query(${'$'}starredAfter: String) {
+              viewer {
+                starredRepositories(first: 30, after: ${'$'}starredAfter, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { $REPO_FIELDS }
+                }
+              }
+            }
+        """.trimIndent()
+
+        internal val USER_STARRED = """
+            query(${'$'}login: String!, ${'$'}starredAfter: String) {
+              user(login: ${'$'}login) {
+                starredRepositories(first: 30, after: ${'$'}starredAfter, orderBy: {field: PUSHED_AT, direction: DESC}) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { $REPO_FIELDS }
+                }
+              }
+            }
+        """.trimIndent()
+
+        internal val VIEWER_LISTS = """
+            query(${'$'}listsAfter: String) {
+              viewer {
+                lists(first: 32, after: ${'$'}listsAfter) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes { id name slug items { totalCount } }
+                }
+              }
+            }
+        """.trimIndent()
+
+        internal val USER_LISTS = """
+            query(${'$'}login: String!, ${'$'}listsAfter: String) {
+              user(login: ${'$'}login) {
+                lists(first: 32, after: ${'$'}listsAfter) {
+                  pageInfo { hasNextPage endCursor }
                   nodes { id name slug items { totalCount } }
                 }
               }
@@ -111,10 +226,11 @@ class GitHubGraphQlClient(
         """.trimIndent()
 
         internal val LIST_ITEMS = """
-            query(${'$'}listId: ID!) {
+            query(${'$'}listId: ID!, ${'$'}after: String) {
               node(id: ${'$'}listId) {
                 ... on UserList {
-                  items(first: 50) {
+                  items(first: 50, after: ${'$'}after) {
+                    pageInfo { hasNextPage endCursor }
                     nodes {
                       ... on Repository { $REPO_FIELDS }
                     }
@@ -135,7 +251,33 @@ class GitHubGraphQlClient(
             return StarsGraphQlPayload(
                 login = user.optString("login"),
                 starred = parseRepoNodes(user.optJSONObject("starredRepositories")?.optJSONArray("nodes")),
-                lists = parseLists(user.optJSONObject("lists")?.optJSONArray("nodes"))
+                lists = parseLists(user.optJSONObject("lists")?.optJSONArray("nodes")),
+                starredPage = parsePageInfo(user.optJSONObject("starredRepositories")),
+                listsPage = parsePageInfo(user.optJSONObject("lists"))
+            )
+        }
+
+        fun parseStarredPage(user: JSONObject): StarredPagePayload {
+            val connection = user.optJSONObject("starredRepositories")
+            return StarredPagePayload(
+                starred = parseRepoNodes(connection?.optJSONArray("nodes")),
+                page = parsePageInfo(connection)
+            )
+        }
+
+        fun parseListsPage(user: JSONObject): StarListsPagePayload {
+            val connection = user.optJSONObject("lists")
+            return StarListsPagePayload(
+                lists = parseLists(connection?.optJSONArray("nodes")),
+                page = parsePageInfo(connection)
+            )
+        }
+
+        fun parsePageInfo(connection: JSONObject?): GraphQlPageInfo {
+            val info = connection?.optJSONObject("pageInfo") ?: return GraphQlPageInfo()
+            return GraphQlPageInfo(
+                hasNextPage = info.optBoolean("hasNextPage"),
+                endCursor = info.optString("endCursor").ifBlank { null }
             )
         }
 
@@ -181,6 +323,12 @@ class GitHubGraphQlClient(
                 )
             }
             return out
+        }
+
+        private fun cursorVariables(starredAfter: String?, listsAfter: String?): JSONObject {
+            return JSONObject()
+                .put("starredAfter", starredAfter ?: JSONObject.NULL)
+                .put("listsAfter", listsAfter ?: JSONObject.NULL)
         }
     }
 }
