@@ -34,7 +34,7 @@
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- v1.0.1 leftovers are merged on `main` (cached release notes, Stars GraphQL variables, background Stars refresh, topic-aware widgets, README); GitHub CI and tag/dispatch release workflows are in place. Publish v1.0.1 from the Release workflow.
+- v1.0.1 is published (`RepoPulse-v1.0.1-debug.apk`); leftover watchlist, Stars, widget, and README work shipped in that release.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
