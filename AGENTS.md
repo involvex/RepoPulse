@@ -33,8 +33,8 @@
 - Dependabot Maven alerts on `settings.gradle.kts` are AGP/UTP/Robolectric build transitives; patched versions are forced in `gradle/dependabot-overrides.gradle.kts`
 
 ## Current work
-- v1.0.1 leftover work: cached GitHub release notes, Stars GraphQL variables, background Stars refresh, topic-aware Pulse/Stack widgets, README
-- GitHub CI and tag/dispatch release workflows
+- See `ROADMAP.md` for the next items under `## Now`.
+- v1.0.1 leftovers are merged on `main` (cached release notes, Stars GraphQL variables, background Stars refresh, topic-aware widgets, README); GitHub CI and tag/dispatch release workflows are in place. Publish v1.0.1 from the Release workflow.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
