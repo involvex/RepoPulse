@@ -76,6 +76,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import dev.involvex.data.local.SourceType
 import dev.involvex.ui.components.AddItemDialog
 import dev.involvex.ui.screens.AlertsScreen
 import dev.involvex.ui.screens.CiDashboardScreen
@@ -121,13 +122,13 @@ private data class TopDestination(
 )
 
 class MainActivity : ComponentActivity() {
-    private var pendingDeepLinkItemId by mutableStateOf<String?>(null)
+    private var pendingLaunchAction by mutableStateOf<LaunchAction?>(null)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        pendingDeepLinkItemId = intent?.getStringExtra(NotificationHelper.EXTRA_ITEM_ID)
+        pendingLaunchAction = LaunchIntentParser.parse(intent)
 
         val app = application as RepoPulseApp
 
@@ -142,8 +143,8 @@ class MainActivity : ComponentActivity() {
                 RepoPulseShell(
                     viewModel = vm,
                     useRail = widthSizeClass != WindowWidthSizeClass.Compact,
-                    deepLinkItemId = pendingDeepLinkItemId,
-                    onDeepLinkConsumed = { pendingDeepLinkItemId = null }
+                    launchAction = pendingLaunchAction,
+                    onLaunchConsumed = { pendingLaunchAction = null }
                 )
             }
         }
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingDeepLinkItemId = intent.getStringExtra(NotificationHelper.EXTRA_ITEM_ID)
+        pendingLaunchAction = LaunchIntentParser.parse(intent)
     }
 }
 
@@ -161,8 +162,8 @@ class MainActivity : ComponentActivity() {
 private fun RepoPulseShell(
     viewModel: RepoPulseViewModel,
     useRail: Boolean,
-    deepLinkItemId: String?,
-    onDeepLinkConsumed: () -> Unit
+    launchAction: LaunchAction?,
+    onLaunchConsumed: () -> Unit
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -197,6 +198,7 @@ private fun RepoPulseShell(
 
     val ciFilter by viewModel.ciDashboardFilter.collectAsStateWithLifecycle()
     val rerunningRunId by viewModel.rerunningRunId.collectAsStateWithLifecycle()
+    val runJobs by viewModel.runJobs.collectAsStateWithLifecycle()
     val starsItems by viewModel.starsItems.collectAsStateWithLifecycle()
     val starLists by viewModel.starLists.collectAsStateWithLifecycle()
     val starsLoading by viewModel.starsLoading.collectAsStateWithLifecycle()
@@ -225,10 +227,35 @@ private fun RepoPulseShell(
         }
     }
 
-    LaunchedEffect(deepLinkItemId) {
-        if (!deepLinkItemId.isNullOrBlank()) {
-            navController.navigate(ItemDetailRoute(deepLinkItemId))
-            onDeepLinkConsumed()
+    LaunchedEffect(launchAction) {
+        when (val action = launchAction) {
+            is LaunchAction.DeepLink -> {
+                navController.navigate(ItemDetailRoute(action.itemId))
+                onLaunchConsumed()
+            }
+            is LaunchAction.ShareWatch -> {
+                navController.navigate(WatchlistRoute) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                viewModel.openAddDialog(action.draft.source, action.draft.input)
+                onLaunchConsumed()
+            }
+            LaunchAction.SyncAll -> {
+                viewModel.refreshAll()
+                onLaunchConsumed()
+            }
+            LaunchAction.OpenDiscover -> {
+                navController.navigate(DiscoverRoute) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                viewModel.loadDiscover()
+                onLaunchConsumed()
+            }
+            null -> Unit
         }
     }
 
@@ -599,7 +626,10 @@ private fun RepoPulseShell(
                                 viewModel.rerunWorkflow(run) { navigateTopLevel(SettingsRoute) }
                             },
                             onOpenSettings = { navigateTopLevel(SettingsRoute) },
-                            onNavigateToItem = { id -> navController.navigate(ItemDetailRoute(id)) }
+                            onNavigateToItem = { id -> navController.navigate(ItemDetailRoute(id)) },
+                            jobsState = runJobs,
+                            onLoadJobs = { viewModel.loadWorkflowJobs(it) },
+                            onClearJobs = { viewModel.clearWorkflowJobs() }
                         )
                     }
 
@@ -696,7 +726,10 @@ private fun RepoPulseShell(
                             onRerunWorkflow = { run ->
                                 viewModel.rerunWorkflow(run) { navigateTopLevel(SettingsRoute) }
                             },
-                            onOpenSettings = { navigateTopLevel(SettingsRoute) }
+                            onOpenSettings = { navigateTopLevel(SettingsRoute) },
+                            jobsState = runJobs,
+                            onLoadJobs = { viewModel.loadWorkflowJobs(it) },
+                            onClearJobs = { viewModel.clearWorkflowJobs() }
                         )
                     }
                 }
@@ -709,7 +742,9 @@ private fun RepoPulseShell(
             isSubmitting = watchlistState.isAdding,
             errorMessage = watchlistState.addError,
             onDismiss = { viewModel.dismissAddDialog() },
-            onSubmit = { src, input -> viewModel.addItem(src, input) }
+            onSubmit = { src, input -> viewModel.addItem(src, input) },
+            initialSource = watchlistState.addPrefillSource ?: SourceType.GITHUB,
+            initialInput = watchlistState.addPrefillInput
         )
     }
 }

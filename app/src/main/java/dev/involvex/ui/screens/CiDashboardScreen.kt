@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import dev.involvex.data.local.CiStatus
 import dev.involvex.data.local.WorkflowRunEntity
 import dev.involvex.data.repository.TimeFormatting
+import dev.involvex.data.repository.WorkflowJob
+import dev.involvex.data.repository.WorkflowJobsUiState
 import dev.involvex.ui.components.CiStatusBadge
 import dev.involvex.ui.components.EmptyStatePanel
 
@@ -70,9 +75,17 @@ fun CiDashboardScreen(
     onRerunWorkflow: (WorkflowRunEntity) -> Unit,
     onOpenSettings: () -> Unit,
     onNavigateToItem: (String) -> Unit,
+    jobsState: WorkflowJobsUiState = WorkflowJobsUiState.Idle,
+    onLoadJobs: (WorkflowRunEntity) -> Unit = {},
+    onClearJobs: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedRun by remember { mutableStateOf<WorkflowRunEntity?>(null) }
+
+    LaunchedEffect(selectedRun?.runId) {
+        val run = selectedRun
+        if (run != null) onLoadJobs(run) else onClearJobs()
+    }
 
     val passing = remember(runs) { runs.count { it.toCiStatus() == CiStatus.PASSING } }
     val failing = remember(runs) { runs.count { it.toCiStatus() == CiStatus.FAILING } }
@@ -191,6 +204,7 @@ fun CiDashboardScreen(
             run = run,
             hasToken = hasToken,
             isRerunning = rerunningRunId == run.runId,
+            jobsState = jobsState,
             onDismiss = { selectedRun = null },
             onRerun = { onRerunWorkflow(run) },
             onOpenSettings = {
@@ -351,7 +365,8 @@ fun WorkflowRunDetailSheet(
     onDismiss: () -> Unit,
     onRerun: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenRepo: () -> Unit
+    onOpenRepo: () -> Unit,
+    jobsState: WorkflowJobsUiState = WorkflowJobsUiState.Idle
 ) {
     val context = LocalContext.current
     val status = run.toCiStatus()
@@ -363,6 +378,7 @@ fun WorkflowRunDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -388,6 +404,11 @@ fun WorkflowRunDetailSheet(
             MetaRow("Duration", TimeFormatting.formatDuration(run.durationSeconds))
             MetaRow("Trigger", "${run.event} · @${run.actorLogin}")
             MetaRow("Updated", TimeFormatting.relativeTime(run.updatedEpochMs))
+
+            WorkflowJobsBreakdown(
+                runId = run.runId,
+                jobsState = jobsState
+            )
 
             Spacer(modifier = Modifier.height(4.dp))
             Row(
@@ -443,6 +464,134 @@ fun WorkflowRunDetailSheet(
                 Text("View Repository Details")
             }
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+fun WorkflowJobsBreakdown(
+    runId: Long,
+    jobsState: WorkflowJobsUiState
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("run_sheet_jobs"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "Jobs",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        when (jobsState) {
+            WorkflowJobsUiState.Idle,
+            is WorkflowJobsUiState.Loading -> {
+                if (jobsState is WorkflowJobsUiState.Loading && jobsState.runId != runId) {
+                    Text(
+                        text = "Loading jobs…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Loading jobs…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            is WorkflowJobsUiState.Failed -> {
+                if (jobsState.runId == runId) {
+                    Text(
+                        text = jobsState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("run_sheet_jobs_error")
+                    )
+                }
+            }
+            is WorkflowJobsUiState.Ready -> {
+                if (jobsState.runId != runId) return@Column
+                val summary = jobsState.summary
+                if (summary.jobs.isEmpty()) {
+                    Text(
+                        text = "No jobs reported for this run.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = "${summary.totalJobs} job${if (summary.totalJobs == 1) "" else "s"} · " +
+                            "${summary.failedJobCount} failed · ${summary.failedStepCount} failed step" +
+                            if (summary.failedStepCount == 1) "" else "s",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("run_sheet_jobs_summary")
+                    )
+                    summary.jobs.forEach { job ->
+                        WorkflowJobBlock(job)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowJobBlock(job: WorkflowJob) {
+    val failedSteps = job.steps.filter { it.isFailed }
+    val otherSteps = job.steps.filterNot { it.isFailed }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = job.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = job.conclusion ?: job.status ?: "unknown",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (job.isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            failedSteps.forEach { step ->
+                Text(
+                    text = "Failed: ${step.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("run_sheet_failed_step")
+                )
+            }
+            if (!job.isFailed && otherSteps.isNotEmpty()) {
+                Text(
+                    text = "${otherSteps.size} step${if (otherSteps.size == 1) "" else "s"} passed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (job.isFailed && otherSteps.isNotEmpty()) {
+                Text(
+                    text = "${otherSteps.size} other step${if (otherSteps.size == 1) "" else "s"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
