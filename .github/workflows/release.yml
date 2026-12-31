@@ -108,6 +108,53 @@ jobs:
             echo "| Prerelease | \`$PRERELEASE\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Extract release notes
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          CORE="${VERSION_NAME%%-*}"
+          NOTES_FILE=release-notes.md
+          HEADING="## [${CORE}]"
+
+          extract_section() {
+            awk -v heading="$HEADING" '
+              { sub(/\r$/, "") }
+              $0 == heading || index($0, heading " ") == 1 { grab = 1; next }
+              grab && /^## / { exit }
+              grab {
+                if ($0 ~ /[^[:space:]]/) {
+                  started = 1
+                  blanks = 0
+                  print
+                } else if (started) {
+                  blanks++
+                  if (blanks < 2) print ""
+                }
+              }
+            ' CHANGELOG.md
+          }
+
+          if [ -f CHANGELOG.md ] && awk -v heading="$HEADING" '{ sub(/\r$/, "") } $0 == heading || index($0, heading " ") == 1 { found = 1 } END { exit found ? 0 : 1 }' CHANGELOG.md; then
+            extract_section > "$NOTES_FILE"
+          else
+            PREV="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
+            {
+              echo "Changes since ${PREV:-the start of the repository}:"
+              echo
+              if [ -n "$PREV" ]; then
+                git log --no-merges --format='- %s' "${PREV}..HEAD"
+              else
+                git log --no-merges --format='- %s' HEAD
+              fi
+            } > "$NOTES_FILE"
+          fi
+
+          if [ ! -s "$NOTES_FILE" ] || ! grep -q '[^[:space:]]' "$NOTES_FILE"; then
+            echo "Release ${TAG}" > "$NOTES_FILE"
+          fi
+
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -167,7 +214,8 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: RepoPulse ${{ steps.meta.outputs.tag }}
           files: dist/RepoPulse-${{ steps.meta.outputs.tag }}-debug.apk
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           prerelease: ${{ steps.meta.outputs.prerelease }}
           fail_on_unmatched_files: true
           target_commitish: ${{ github.sha }}

@@ -6,6 +6,7 @@
 - Combined: `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`
 - GitHub CI: `.github/workflows/ci.yml` (PRs, `main`, dispatch)
 - GitHub Release: `.github/workflows/release.yml` (tag push or dispatch; publishes a debug APK)
+- Release cut: `.\release.ps1 -Bump Minor` or `.\release.ps1 -Version 1.2.0` (`-DryRun` / `-SkipTests`; tags match `app/build.gradle.kts` versionName)
 
 ## Layout
 - Single Android module in `app/`

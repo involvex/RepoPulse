@@ -39,7 +39,17 @@ Pushes to `main` and pull requests run [`.github/workflows/ci.yml`](.github/work
 
 ## Releases
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) builds a debug APK and publishes a GitHub Release when a tag is pushed, or when the workflow is dispatched. No upload-key secrets are required.
+Cut a release from a clean `main` checkout with [`release.ps1`](release.ps1). The script writes the target `versionName` / `versionCode` fallbacks in [`app/build.gradle.kts`](app/build.gradle.kts) (CI still overrides them from the tag), adds a [`CHANGELOG.md`](CHANGELOG.md) section from Conventional Commits since the previous tag, commits, creates an annotated `v`-prefixed tag that matches that version, and pushes `main` plus the tag.
+
+```
+.\release.ps1 -DryRun
+.\release.ps1 -Bump Minor
+.\release.ps1 -Version 1.2.0
+```
+
+`-DryRun` prints the planned version, gradle diff, and changelog without writing, committing, tagging, or pushing. Tests run unless you pass `-SkipTests`.
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) builds a debug APK and publishes a GitHub Release when a tag is pushed, or when the workflow is dispatched. The GitHub Release body is the matching `CHANGELOG.md` section when present. No upload-key secrets are required.
 
 Dispatch from **Actions → Release → Run workflow**. Enter a tag such as `v1.0.0` when running from a branch.
 
