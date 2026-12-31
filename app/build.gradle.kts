@@ -64,6 +64,11 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  sourceSets {
+    getByName("debug") {
+      assets.srcDir(file("$buildDir/generated/roomDebugAssets"))
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -101,8 +106,10 @@ dependencies {
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
+  testImplementation(libs.androidx.room.testing)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.mockwebserver)
   testImplementation(libs.robolectric)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -113,4 +120,21 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+val prepareRoomDebugAssets by tasks.registering(Copy::class) {
+  from(layout.projectDirectory.dir("schemas"))
+  into(layout.buildDirectory.dir("generated/roomDebugAssets"))
+}
+
+tasks.configureEach {
+  if (name != "prepareRoomDebugAssets" && name.contains("Debug") &&
+    (name.contains("Assets") || name.contains("UnitTest"))
+  ) {
+    dependsOn(prepareRoomDebugAssets)
+  }
 }
