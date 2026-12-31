@@ -72,3 +72,27 @@ data class GitHubUserDto(
     @Json(name = "login") val login: String = "",
     @Json(name = "name") val name: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class GitHubWorkflowStepDto(
+    @Json(name = "name") val name: String = "",
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "conclusion") val conclusion: String? = null,
+    @Json(name = "number") val number: Int = 0
+)
+
+@JsonClass(generateAdapter = true)
+data class GitHubWorkflowJobDto(
+    @Json(name = "id") val id: Long = 0,
+    @Json(name = "name") val name: String = "",
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "conclusion") val conclusion: String? = null,
+    @Json(name = "html_url") val htmlUrl: String? = null,
+    @Json(name = "steps") val steps: List<GitHubWorkflowStepDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class GitHubWorkflowJobsResponseDto(
+    @Json(name = "total_count") val totalCount: Int = 0,
+    @Json(name = "jobs") val jobs: List<GitHubWorkflowJobDto> = emptyList()
+)

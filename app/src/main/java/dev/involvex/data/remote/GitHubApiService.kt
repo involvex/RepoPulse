@@ -34,6 +34,14 @@ interface GitHubApiService {
         @Query("per_page") perPage: Int = 10
     ): Response<GitHubWorkflowRunsResponseDto>
 
+    @GET("repos/{owner}/{repo}/actions/runs/{runId}/jobs")
+    suspend fun getWorkflowRunJobs(
+        @Path("owner") owner: String,
+        @Path("repo") repo: String,
+        @Path("runId") runId: Long,
+        @Query("per_page") perPage: Int = 100
+    ): Response<GitHubWorkflowJobsResponseDto>
+
     @POST("repos/{owner}/{repo}/actions/runs/{runId}/rerun")
     suspend fun rerunWorkflow(
         @Path("owner") owner: String,

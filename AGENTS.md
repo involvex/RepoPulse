@@ -20,6 +20,7 @@
 - Discover/star feeds cache in Room `discover_cache` by `cacheKey`
 - Discover and Stars load-more append later pages under the same cache key; pull-to-refresh and `SyncWorker` still replace page 1
 - GitHub REST in `GitHubApiService`; star lists use GraphQL (`GitHubGraphQlClient`)
+- Share, shortcut, and notification launches all go through `LaunchIntentParser` on `MainActivity`
 
 ## Gotchas
 - Room uses destructive fallback; schema version is 4 after stars cache fields
@@ -33,10 +34,12 @@
 - GitHub Releases currently publish `assembleDebug` APKs and do not need upload-key secrets
 - CI injects `VERSION_NAME` / `VERSION_CODE` from the release tag
 - Dependabot Maven alerts on `settings.gradle.kts` are AGP/UTP/Robolectric build transitives; patched versions are forced in `gradle/dependabot-overrides.gradle.kts`
+- Unmatched share text is ignored; `MainActivity` is `singleTop`, so shares and shortcuts also arrive in `onNewIntent`
+- CI jobs load when the run sheet opens and are not cached in Room; rate-limit and network errors stay on the sheet
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- Pagination pair: Discover and Stars & Lists can load later pages without wiping the first-page cache.
+- Share-to-watch, launcher shortcuts, and CI job/failed-step breakdown are on this branch.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device

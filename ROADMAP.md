@@ -1,11 +1,9 @@
 # Roadmap
 
-**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 37 unit tests green (`:app:testDebugUnitTest`, JDK 21)
+**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 49 unit tests green (`:app:testDebugUnitTest`, JDK 21)
 
 ## Now
 
-- [ ] **Share-to-watch + launcher shortcuts** (S) — `MainActivity` only handles `MAIN/LAUNCHER`; `openAddDialog()` and the input parsers in `RepoPulseRepository` already exist. Add an `ACTION_SEND` (`text/plain`) intent filter that extracts `github.com/owner/repo` / `npmjs.com/package/<name>` / raw input and prefills the Add dialog, plus `res/xml/shortcuts.xml` for Sync all and Discover using existing ViewModel actions. · verify: parser unit tests + Robolectric intent test; `:app:assembleDebug`
-- [ ] **CI run jobs & failed-step breakdown** (S–M) — `WorkflowRunDetailSheet` shows run metadata only; no jobs call exists. Add `GET repos/{owner}/{repo}/actions/runs/{runId}/jobs` (`jobs[].name/conclusion/steps[]`), DTO + repository method, load on sheet open, list failed steps and counts, keep "open on GitHub". · verify: Moshi parse test with sample jobs JSON + Compose test
 - [ ] **Test seams + first repository/DAO/Compose suites** (M, enabler) — Room, repository, ViewModel and UI still lack a full suite. Make `ApiClientFactory` base URLs configurable (or extract interfaces), add `mockwebserver`/`room-testing` test deps, in-memory Room DAO tests, sync/alert/release-alert tests, and Robolectric Compose tests using existing `testTag`s (Add dialog, watchlist empty state, settings theme switch). · verify: `:app:testDebugUnitTest`
 
 ## Next
@@ -39,3 +37,5 @@
 - [x] Unused `logging-interceptor`, `google-services`, and `secrets` plugin wiring removed.
 - [x] Load more in Discover for GitHub and npm; later pages append under the same cache key.
 - [x] Load more in Stars & Lists with GraphQL cursors; background sync still replaces the first page only.
+- [x] Share-to-watch from `ACTION_SEND` text, plus launcher shortcuts for Sync all and Discover.
+- [x] CI run jobs and failed-step breakdown on the workflow run sheet.

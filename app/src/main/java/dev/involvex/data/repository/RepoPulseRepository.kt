@@ -169,11 +169,7 @@ class RepoPulseRepository(
     }
 
     suspend fun addGitHubRepo(rawInput: String): RepoResult<WatchedItemEntity> = withContext(Dispatchers.IO) {
-        val cleaned = rawInput.trim()
-            .removePrefix("https://github.com/")
-            .removePrefix("http://github.com/")
-            .removeSuffix(".git")
-            .trim('/')
+        val cleaned = SharedWatchParser.stripGitHubInput(rawInput)
         val parts = cleaned.split("/")
         if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank()) {
             return@withContext RepoResult.Error("Enter a valid GitHub slug like owner/repo.")
@@ -201,10 +197,7 @@ class RepoPulseRepository(
     }
 
     suspend fun addNpmPackage(rawInput: String): RepoResult<WatchedItemEntity> = withContext(Dispatchers.IO) {
-        val pkgName = rawInput.trim()
-            .removePrefix("https://www.npmjs.com/package/")
-            .removePrefix("https://npmjs.com/package/")
-            .trim('/')
+        val pkgName = SharedWatchParser.stripNpmInput(rawInput)
         if (pkgName.isBlank() || pkgName.contains(" ")) {
             return@withContext RepoResult.Error("Enter a valid npm package name (e.g., vite or @types/node).")
         }
@@ -989,6 +982,33 @@ class RepoPulseRepository(
             discoverDao.upsertAll(entities)
         }
     }
+
+    suspend fun getWorkflowRunJobs(repoFullName: String, runId: Long): RepoResult<WorkflowJobsSummary> =
+        withContext(Dispatchers.IO) {
+            if (!networkMonitor.isCurrentlyOnline()) {
+                return@withContext RepoResult.Error("You are offline.")
+            }
+            val parts = repoFullName.split("/")
+            if (parts.size != 2) return@withContext RepoResult.Error("Invalid repository slug.")
+            try {
+                val resp = apiFactory.gitHubApi.getWorkflowRunJobs(parts[0], parts[1], runId)
+                if (!resp.isSuccessful) {
+                    val code = resp.code()
+                    val isRate = code == 429 || (code == 403 && resp.headers()["x-ratelimit-remaining"] == "0")
+                    return@withContext RepoResult.Error(
+                        when {
+                            isRate -> "GitHub rate limit reached. Add a personal token in Settings for 5,000 req/hr."
+                            code == 404 -> "Workflow jobs are unavailable for this run."
+                            else -> "Unable to load workflow jobs ($code)."
+                        },
+                        isRateLimit = isRate
+                    )
+                }
+                RepoResult.Success(WorkflowJobsMapper.fromResponse(resp.body()))
+            } catch (e: Exception) {
+                RepoResult.Error("Unable to load workflow jobs: ${e.localizedMessage ?: "Network error"}")
+            }
+        }
 
     suspend fun rerunWorkflow(repoFullName: String, runId: Long): RepoResult<Unit> = withContext(Dispatchers.IO) {
         val token = cachedTokenRef.get() ?: preferencesManager.getDecryptedToken()

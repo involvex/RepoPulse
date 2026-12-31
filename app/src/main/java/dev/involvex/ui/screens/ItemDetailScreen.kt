@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import dev.involvex.data.local.SourceType
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.local.WorkflowRunEntity
 import dev.involvex.data.repository.TimeFormatting
+import dev.involvex.data.repository.WorkflowJobsUiState
 import dev.involvex.ui.components.CiStatusBadge
 import dev.involvex.ui.components.EmptyStatePanel
 import dev.involvex.ui.components.SourcePill
@@ -92,10 +94,18 @@ fun ItemDetailScreen(
     releaseNotes: List<ReleaseNoteEntity> = emptyList(),
     onOpenFeedRepo: (DiscoverCacheEntity) -> Unit = {},
     onToggleFeedWatch: (DiscoverCacheEntity) -> Unit = {},
+    jobsState: WorkflowJobsUiState = WorkflowJobsUiState.Idle,
+    onLoadJobs: (WorkflowRunEntity) -> Unit = {},
+    onClearJobs: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var selectedRun by remember { mutableStateOf<WorkflowRunEntity?>(null) }
+
+    LaunchedEffect(selectedRun?.runId) {
+        val run = selectedRun
+        if (run != null) onLoadJobs(run) else onClearJobs()
+    }
 
     val isWatched = item != null
     val effectiveItem: WatchedItemEntity? = item ?: discoverItem?.let { disc ->
@@ -773,6 +783,7 @@ fun ItemDetailScreen(
             run = run,
             hasToken = hasToken,
             isRerunning = rerunningRunId == run.runId,
+            jobsState = jobsState,
             onDismiss = { selectedRun = null },
             onRerun = { onRerunWorkflow(run) },
             onOpenSettings = {

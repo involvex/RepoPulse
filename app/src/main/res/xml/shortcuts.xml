@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="sync_all"
+        android:shortcutLongLabel="@string/shortcut_sync_long"
+        android:shortcutShortLabel="@string/shortcut_sync_short">
+        <intent
+            android:action="dev.involvex.repopulse.action.SYNC_ALL"
+            android:targetClass="dev.involvex.MainActivity"
+            android:targetPackage="dev.involvex.repopulse" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="open_discover"
+        android:shortcutLongLabel="@string/shortcut_discover_long"
+        android:shortcutShortLabel="@string/shortcut_discover_short">
+        <intent
+            android:action="dev.involvex.repopulse.action.OPEN_DISCOVER"
+            android:targetClass="dev.involvex.MainActivity"
+            android:targetPackage="dev.involvex.repopulse" />
+    </shortcut>
+</shortcuts>

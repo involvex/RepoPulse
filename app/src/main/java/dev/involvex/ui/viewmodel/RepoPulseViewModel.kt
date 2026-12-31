@@ -20,6 +20,7 @@ import dev.involvex.data.repository.PagedDiscoverResult
 import dev.involvex.data.repository.RepoPulseRepository
 import dev.involvex.data.repository.RepoResult
 import dev.involvex.data.repository.StarterStack
+import dev.involvex.data.repository.WorkflowJobsUiState
 import dev.involvex.work.NotificationHelper
 import dev.involvex.work.SyncScheduler
 import dev.involvex.work.SyncWorker
@@ -80,6 +81,8 @@ data class WatchlistUiState(
     val isAdding: Boolean = false,
     val addError: String? = null,
     val showAddDialog: Boolean = false,
+    val addPrefillSource: SourceType? = null,
+    val addPrefillInput: String = "",
     val isOnline: Boolean = true,
     val preferences: AppPreferences = AppPreferences(),
     val unreadAlerts: Int = 0
@@ -102,6 +105,8 @@ class RepoPulseViewModel(
     private val _isAdding = MutableStateFlow(false)
     private val _addError = MutableStateFlow<String?>(null)
     private val _showAddDialog = MutableStateFlow(false)
+    private val _addPrefillSource = MutableStateFlow<SourceType?>(null)
+    private val _addPrefillInput = MutableStateFlow("")
 
     val starterStacks: List<StarterStack> = repository.starterStacks
 
@@ -145,6 +150,8 @@ class RepoPulseViewModel(
         _isAdding,
         _addError,
         _showAddDialog,
+        _addPrefillSource,
+        _addPrefillInput,
         isOnline,
         preferences,
         unreadAlertCount
@@ -161,9 +168,11 @@ class RepoPulseViewModel(
         val adding = arr[7] as Boolean
         val err = arr[8] as String?
         val showAdd = arr[9] as Boolean
-        val online = arr[10] as Boolean
-        val prefs = arr[11] as AppPreferences
-        val unread = arr[12] as Int
+        val prefillSource = arr[10] as SourceType?
+        val prefillInput = arr[11] as String
+        val online = arr[12] as Boolean
+        val prefs = arr[13] as AppPreferences
+        val unread = arr[14] as Int
 
         val filtered = items.filter { item ->
             val srcMatch = when (src) {
@@ -214,6 +223,8 @@ class RepoPulseViewModel(
             isAdding = adding,
             addError = err,
             showAddDialog = showAdd,
+            addPrefillSource = prefillSource,
+            addPrefillInput = prefillInput,
             isOnline = online,
             preferences = prefs,
             unreadAlerts = unread
@@ -268,6 +279,9 @@ class RepoPulseViewModel(
 
     private val _rerunningRunId = MutableStateFlow<Long?>(null)
     val rerunningRunId: StateFlow<Long?> = _rerunningRunId.asStateFlow()
+
+    private val _runJobs = MutableStateFlow<WorkflowJobsUiState>(WorkflowJobsUiState.Idle)
+    val runJobs: StateFlow<WorkflowJobsUiState> = _runJobs.asStateFlow()
 
     // Settings state
     private val _tokenVerifying = MutableStateFlow(false)
@@ -363,14 +377,18 @@ class RepoPulseViewModel(
         viewModelScope.launch { repository.deleteFilter(id) }
     }
 
-    fun openAddDialog() {
+    fun openAddDialog(prefillSource: SourceType? = null, prefillInput: String = "") {
         _addError.value = null
+        _addPrefillSource.value = prefillSource
+        _addPrefillInput.value = prefillInput
         _showAddDialog.value = true
     }
 
     fun dismissAddDialog() {
         _showAddDialog.value = false
         _addError.value = null
+        _addPrefillSource.value = null
+        _addPrefillInput.value = ""
     }
 
     fun addItem(source: SourceType, input: String) {
@@ -639,6 +657,24 @@ class RepoPulseViewModel(
     // CI Dashboard actions
     fun setCiDashboardFilter(filter: String) {
         _ciDashboardFilter.value = filter
+    }
+
+    fun loadWorkflowJobs(run: WorkflowRunEntity) {
+        viewModelScope.launch {
+            _runJobs.value = WorkflowJobsUiState.Loading(run.runId)
+            when (val res = repository.getWorkflowRunJobs(run.repoFullName, run.runId)) {
+                is RepoResult.Success -> _runJobs.value = WorkflowJobsUiState.Ready(run.runId, res.data)
+                is RepoResult.QueuedOffline -> _runJobs.value = WorkflowJobsUiState.Failed(
+                    run.runId,
+                    "Queued offline for ${res.displayName}"
+                )
+                is RepoResult.Error -> _runJobs.value = WorkflowJobsUiState.Failed(run.runId, res.message)
+            }
+        }
+    }
+
+    fun clearWorkflowJobs() {
+        _runJobs.value = WorkflowJobsUiState.Idle
     }
 
     fun rerunWorkflow(run: WorkflowRunEntity, onNeedsToken: () -> Unit) {

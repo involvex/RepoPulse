@@ -5,9 +5,10 @@ Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and qu
 ## Features
 
 - **Watchlist** for GitHub repositories (`gh:owner/repo`), npm packages (`npm:package`), and GitHub topics (`topic:slug`)
+- **Share-to-watch** from the Android share sheet, plus launcher shortcuts for Sync all and Discover
 - **Discover** trending GitHub repos and npm packages, with filters, Load more paging, and offline search against the local cache
 - **Item detail** with CI runs, npm download trends, topic feeds, and cached GitHub release notes
-- **CI dashboard** for watched GitHub repositories, including workflow re-runs when a token is saved
+- **CI dashboard** for watched GitHub repositories, including workflow re-runs when a token is saved and a jobs/failed-step breakdown on each run
 - **Stars** news for starred repositories and GitHub star lists when the CI tab is hidden, with Load more for later pages
 - **Alerts** and notifications for CI failures, recoveries, new releases, and topic feed updates
 - **Home-screen widgets** for CI health, the watchlist, trending npm packages, and recent updates

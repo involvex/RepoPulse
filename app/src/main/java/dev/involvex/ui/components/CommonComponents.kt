@@ -416,10 +416,12 @@ fun AddItemDialog(
     isSubmitting: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
-    onSubmit: (SourceType, String) -> Unit
+    onSubmit: (SourceType, String) -> Unit,
+    initialSource: SourceType = SourceType.GITHUB,
+    initialInput: String = ""
 ) {
-    var selectedSource by remember { mutableStateOf(SourceType.GITHUB) }
-    var inputText by remember { mutableStateOf("") }
+    var selectedSource by remember(initialSource, initialInput) { mutableStateOf(initialSource) }
+    var inputText by remember(initialSource, initialInput) { mutableStateOf(initialInput) }
 
     AlertDialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
