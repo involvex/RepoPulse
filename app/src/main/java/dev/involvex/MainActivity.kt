@@ -345,12 +345,12 @@ private fun RepoPulseShell(
     val screenTitle = when {
         isWatchlist -> stringResource(R.string.app_name)
         isDiscover -> stringResource(R.string.nav_discover)
-        isCi -> "CI Dashboard"
+        isCi -> stringResource(R.string.title_ci_dashboard)
         isStars -> stringResource(R.string.nav_stars)
         isSettings -> stringResource(R.string.nav_settings)
         isAlerts -> stringResource(R.string.action_alerts)
-        isItemDetail -> "Repository View"
-        else -> "Details"
+        isItemDetail -> stringResource(R.string.title_repository_view)
+        else -> stringResource(R.string.title_details)
     }
 
     fun navigateTopLevel(route: Any) {
@@ -438,7 +438,7 @@ private fun RepoPulseShell(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag("fab_add_item")
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Add repository or package")
+                    Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.fab_add))
                 }
             }
         },
