@@ -30,8 +30,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicReference
@@ -1094,45 +1092,71 @@ class RepoPulseRepository(
     }
 
     suspend fun exportWatchlistJson(): String = withContext(Dispatchers.IO) {
-        val items = watchedDao.getAll()
-        val arr = JSONArray()
-        items.forEach { item ->
-            arr.put(
-                JSONObject()
-                    .put("sourceType", item.sourceType)
-                    .put("fullName", item.fullName)
-                    .put("isPinned", item.isPinned)
-                    .put("notificationsEnabled", item.notificationsEnabled)
-            )
-        }
-        JSONObject().put("version", 1).put("items", arr).toString(2)
+        WatchlistBackup.encode(
+            items = watchedDao.getAll(),
+            savedFilters = filterDao.getAll(),
+            preferences = preferencesManager.preferences.first(),
+            exportedAtEpochMs = System.currentTimeMillis()
+        )
     }
 
     suspend fun importWatchlistJson(json: String): RepoResult<Int> = withContext(Dispatchers.IO) {
-        try {
-            val root = JSONObject(json)
-            val arr = root.getJSONArray("items")
-            var added = 0
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val source = obj.optString("sourceType")
-                val name = obj.optString("fullName")
-                if (name.isBlank()) continue
-                val res = when (WatchlistImportRouter.sourceOf(source)) {
-                    SourceType.NPM -> addNpmPackage(name)
-                    SourceType.TOPIC -> addGitHubTopic(name)
-                    SourceType.GITHUB -> addGitHubRepo(name)
-                }
-                if (res is RepoResult.Success) {
-                    watchedDao.setPinned(res.data.id, obj.optBoolean("isPinned", false))
-                    watchedDao.setNotificationsEnabled(res.data.id, obj.optBoolean("notificationsEnabled", true))
-                    added++
-                }
-            }
-            RepoResult.Success(added)
-        } catch (e: Exception) {
-            RepoResult.Error("Invalid watchlist JSON format.")
+        val parsed = try {
+            WatchlistBackup.parse(json)
+        } catch (e: UnsupportedBackupVersionException) {
+            return@withContext RepoResult.Error(e.message ?: "Unsupported backup version.")
+        } catch (_: Exception) {
+            return@withContext RepoResult.Error("Invalid watchlist JSON format.")
         }
+        var added = 0
+        parsed.items.forEach { item ->
+            if (item.fullName.isBlank()) return@forEach
+            val res = when (WatchlistImportRouter.sourceOf(item.sourceType)) {
+                SourceType.NPM -> addNpmPackage(item.fullName)
+                SourceType.TOPIC -> addGitHubTopic(item.fullName)
+                SourceType.GITHUB -> addGitHubRepo(item.fullName)
+            }
+            if (res is RepoResult.Success) {
+                watchedDao.setPinned(res.data.id, item.isPinned)
+                watchedDao.setNotificationsEnabled(res.data.id, item.notificationsEnabled)
+                added++
+            }
+        }
+        if (parsed.version >= WatchlistBackup.CURRENT_VERSION) {
+            restoreSavedFilters(parsed.savedFilters)
+            parsed.preferences?.let { restorePreferences(it) }
+        }
+        RepoResult.Success(added)
+    }
+
+    private suspend fun restoreSavedFilters(filters: List<BackupSavedFilter>) {
+        if (filters.isEmpty()) return
+        val existing = filterDao.getAll().toMutableList()
+        filters.forEach { filter ->
+            if (existing.none { filter.matches(it) }) {
+                val entity = SavedFilterEntity(
+                    label = filter.label,
+                    sourceFilter = filter.sourceFilter,
+                    ciFilter = filter.ciFilter,
+                    sortOrder = filter.sortOrder,
+                    query = filter.query
+                )
+                filterDao.insert(entity)
+                existing.add(entity)
+            }
+        }
+    }
+
+    private suspend fun restorePreferences(prefs: BackupPreferences) {
+        prefs.pollIntervalMinutes?.let { preferencesManager.setPollIntervalMinutes(it) }
+        prefs.notifyCiFailures?.let { preferencesManager.setNotifyCiFailures(it) }
+        prefs.notifyCiRecoveries?.let { preferencesManager.setNotifyCiRecoveries(it) }
+        prefs.notifyNewReleases?.let { preferencesManager.setNotifyNewReleases(it) }
+        prefs.themeMode?.let { preferencesManager.setThemeMode(it) }
+        prefs.showCiTab?.let { preferencesManager.setShowCiTab(it) }
+        prefs.githubUsername?.let { preferencesManager.setGithubUsername(it) }
+        prefs.starsViewMode?.takeIf { it.isNotBlank() }?.let { preferencesManager.setStarsViewMode(it) }
+        prefs.selectedStarListId?.let { preferencesManager.setSelectedStarListId(it) }
     }
 
     suspend fun seedDiscoverItem(item: DiscoverCacheEntity) = withContext(Dispatchers.IO) {

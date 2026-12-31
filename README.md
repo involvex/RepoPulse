@@ -12,6 +12,7 @@ Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and qu
 - **Stars** news for starred repositories and GitHub star lists when the CI tab is hidden, with Load more for later pages
 - **Alerts** and notifications for CI failures, recoveries, new releases, and topic feed updates
 - **Home-screen widgets** for CI health, the watchlist, trending npm packages, and recent updates
+- **Backup and restore** of the watchlist, saved filters, and non-secret settings as versioned JSON, via clipboard or a file you pick. The GitHub token is never included in a backup
 
 ## GitHub identity
 

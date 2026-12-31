@@ -22,6 +22,7 @@
 - GitHub REST in `GitHubApiService`; star lists use GraphQL (`GitHubGraphQlClient`)
 - `ApiClientFactory` REST base URLs and the GraphQL endpoint default to production hosts and can be overridden in tests
 - Share, shortcut, and notification launches all go through `LaunchIntentParser` on `MainActivity`
+- Backup JSON is version 2 (`items`, `savedFilters`, allowlisted non-secret `preferences`); v1 payloads with only `items` still import
 
 ## Gotchas
 - Room uses destructive fallback; schema version is 4 after stars cache fields. Exported schema lives in `app/schemas`; debug unit tests copy it into generated debug assets because Robolectric reads `mergeDebugAssets`
@@ -37,10 +38,11 @@
 - Dependabot Maven alerts on `settings.gradle.kts` are AGP/UTP/Robolectric build transitives; patched versions are forced in `gradle/dependabot-overrides.gradle.kts`
 - Unmatched share text is ignored; `MainActivity` is `singleTop`, so shares and shortcuts also arrive in `onNewIntent`
 - CI jobs load when the run sheet opens and are not cached in Room; rate-limit and network errors stay on the sheet
+- Backup export never writes token cipher, IV, or username; Robolectric restore tests seed undecryptable ciphertext and assert those values are absent from the JSON
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- Test seams, first DAO/repository/Compose suites, and v4 schema export are on `cursor/test-seams-schema-1b08`.
+- Backup/restore v2 with SAF file save/load is on `cursor/backup-v2-saf-42ab`.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
@@ -53,3 +55,5 @@
 - Release history is fetched only when the cache is empty or `getLatestRelease` reports a new tag
 - Background sync refreshes Stars when a token or GitHub username is saved
 - GitHub dependency submission (`gradle/actions/setup-gradle`) graphs plugin, UTP, and unit-test classpaths, which is why those transitives appear as Dependabot alerts
+- v2 backups restore saved filters by content match and apply only allowlisted preference keys; `version > 2` is rejected before any database write
+- Settings file backup uses SAF `CreateDocument`/`OpenDocument` beside the existing clipboard export/import dialogs

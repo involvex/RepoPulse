@@ -102,6 +102,9 @@ interface SavedFilterDao {
     @Query("SELECT * FROM saved_filters ORDER BY id DESC")
     fun observeAll(): Flow<List<SavedFilterEntity>>
 
+    @Query("SELECT * FROM saved_filters ORDER BY id DESC")
+    suspend fun getAll(): List<SavedFilterEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(filter: SavedFilterEntity)
 

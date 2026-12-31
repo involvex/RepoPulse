@@ -1,6 +1,7 @@
 package dev.involvex.ui.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -24,6 +25,7 @@ import dev.involvex.data.repository.WorkflowJobsUiState
 import dev.involvex.work.NotificationHelper
 import dev.involvex.work.SyncScheduler
 import dev.involvex.work.SyncWorker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class WatchSourceFilter(val label: String) {
     ALL("All"),
@@ -900,14 +903,51 @@ class RepoPulseViewModel(
 
     fun importWatchlistJson(json: String) {
         viewModelScope.launch {
-            when (val res = repository.importWatchlistJson(json)) {
-                is RepoResult.Success -> {
-                    _snackbar.emit("Imported ${res.data} items.")
-                    updateWidgets()
+            applyImportResult(repository.importWatchlistJson(json))
+        }
+    }
+
+    fun saveBackupToUri(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val json = repository.exportWatchlistJson()
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to write backup file.")
                 }
-                is RepoResult.QueuedOffline -> _snackbar.emit("Queued ${res.displayName} for sync when online")
-                is RepoResult.Error -> _snackbar.emit(res.message)
+                _snackbar.emit("Backup saved.")
+            } catch (_: Exception) {
+                _snackbar.emit("Could not save backup file.")
             }
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val json = try {
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (json.isNullOrBlank()) {
+                _snackbar.emit("Could not read backup file.")
+                return@launch
+            }
+            applyImportResult(repository.importWatchlistJson(json))
+        }
+    }
+
+    private suspend fun applyImportResult(res: RepoResult<Int>) {
+        when (res) {
+            is RepoResult.Success -> {
+                _snackbar.emit("Imported ${res.data} items.")
+                updateWidgets()
+            }
+            is RepoResult.QueuedOffline -> _snackbar.emit("Queued ${res.displayName} for sync when online")
+            is RepoResult.Error -> _snackbar.emit(res.message)
         }
     }
 
