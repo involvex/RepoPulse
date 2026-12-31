@@ -16,8 +16,8 @@ android {
     applicationId = "dev.involvex.repopulse"
     minSdk = 24
     targetSdk = 37
-    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-    versionName = System.getenv("VERSION_NAME") ?: "1.0"
+    versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 10100
+    versionName = System.getenv("VERSION_NAME") ?: "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
