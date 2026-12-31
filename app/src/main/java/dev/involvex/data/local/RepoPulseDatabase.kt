@@ -16,7 +16,7 @@ import androidx.room.RoomDatabase
         ReleaseNoteEntity::class
     ],
     version = 4,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class RepoPulseDatabase : RoomDatabase() {
     abstract fun watchedItemDao(): WatchedItemDao

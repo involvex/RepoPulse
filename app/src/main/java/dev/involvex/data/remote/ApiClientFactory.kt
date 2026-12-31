@@ -9,7 +9,11 @@ import java.util.concurrent.TimeUnit
 
 class ApiClientFactory(
     private val tokenProvider: () -> String?,
-    private val onRateLimitUpdated: (remaining: Int, limit: Int, resetEpochSeconds: Long) -> Unit
+    private val onRateLimitUpdated: (remaining: Int, limit: Int, resetEpochSeconds: Long) -> Unit,
+    private val gitHubBaseUrl: String = DEFAULT_GITHUB_BASE_URL,
+    private val npmRegistryBaseUrl: String = DEFAULT_NPM_REGISTRY_BASE_URL,
+    private val npmDownloadsBaseUrl: String = DEFAULT_NPM_DOWNLOADS_BASE_URL,
+    private val gitHubGraphQlUrl: String = GitHubGraphQlClient.DEFAULT_GRAPHQL_URL
 ) {
     private val moshi: Moshi = Moshi.Builder()
         .addLast(KotlinJsonAdapterFactory())
@@ -56,7 +60,7 @@ class ApiClientFactory(
 
     val gitHubApi: GitHubApiService by lazy {
         Retrofit.Builder()
-            .baseUrl("https://api.github.com/")
+            .baseUrl(gitHubBaseUrl)
             .client(githubClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
@@ -64,12 +68,12 @@ class ApiClientFactory(
     }
 
     val gitHubGraphQl: GitHubGraphQlClient by lazy {
-        GitHubGraphQlClient(githubClient)
+        GitHubGraphQlClient(githubClient, gitHubGraphQlUrl)
     }
 
     val npmRegistryApi: NpmRegistryService by lazy {
         Retrofit.Builder()
-            .baseUrl("https://registry.npmjs.org/")
+            .baseUrl(npmRegistryBaseUrl)
             .client(npmClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
@@ -78,10 +82,16 @@ class ApiClientFactory(
 
     val npmDownloadsApi: NpmDownloadsService by lazy {
         Retrofit.Builder()
-            .baseUrl("https://api.npmjs.org/")
+            .baseUrl(npmDownloadsBaseUrl)
             .client(npmClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
             .create(NpmDownloadsService::class.java)
+    }
+
+    companion object {
+        const val DEFAULT_GITHUB_BASE_URL = "https://api.github.com/"
+        const val DEFAULT_NPM_REGISTRY_BASE_URL = "https://registry.npmjs.org/"
+        const val DEFAULT_NPM_DOWNLOADS_BASE_URL = "https://api.npmjs.org/"
     }
 }

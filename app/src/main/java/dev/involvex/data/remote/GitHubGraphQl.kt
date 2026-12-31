@@ -55,7 +55,8 @@ data class StarListItemsPayload(
 )
 
 class GitHubGraphQlClient(
-    private val client: OkHttpClient
+    private val client: OkHttpClient,
+    private val graphQlUrl: String = DEFAULT_GRAPHQL_URL
 ) {
     fun fetchViewerStarsAndLists(
         starredAfter: String? = null,
@@ -125,7 +126,7 @@ class GitHubGraphQlClient(
     private fun post(query: String, variables: JSONObject = JSONObject()): JSONObject? {
         val bodyJson = requestBody(query, variables)
         val request = Request.Builder()
-            .url("https://api.github.com/graphql")
+            .url(graphQlUrl)
             .post(bodyJson.toRequestBody("application/json".toMediaType()))
             .header("Accept", "application/json")
             .build()
@@ -139,6 +140,8 @@ class GitHubGraphQlClient(
     }
 
     companion object {
+        const val DEFAULT_GRAPHQL_URL = "https://api.github.com/graphql"
+
         private val REPO_FIELDS = """
             nameWithOwner
             description
