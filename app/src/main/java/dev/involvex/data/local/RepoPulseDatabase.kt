@@ -38,7 +38,7 @@ abstract class RepoPulseDatabase : RoomDatabase() {
                     RepoPulseDatabase::class.java,
                     "repopulse.db"
                 )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build()
                     .also { INSTANCE = it }
             }
