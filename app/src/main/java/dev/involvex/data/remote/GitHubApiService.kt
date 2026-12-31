@@ -46,7 +46,8 @@ interface GitHubApiService {
         @Query("q") query: String,
         @Query("sort") sort: String = "stars",
         @Query("order") order: String = "desc",
-        @Query("per_page") perPage: Int = 20
+        @Query("per_page") perPage: Int = 20,
+        @Query("page") page: Int = 1
     ): Response<GitHubSearchResponseDto>
 
     @GET("user")

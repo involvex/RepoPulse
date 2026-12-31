@@ -44,6 +44,7 @@ import dev.involvex.data.local.DiscoverCacheEntity
 import dev.involvex.data.remote.StarListSummary
 import dev.involvex.data.repository.TimeFormatting
 import dev.involvex.ui.components.EmptyStatePanel
+import dev.involvex.ui.components.LoadMoreFooter
 import dev.involvex.ui.components.SkeletonCard
 import dev.involvex.ui.viewmodel.StarsViewMode
 
@@ -56,11 +57,14 @@ fun StarsScreen(
     selectedListId: String,
     watchedIds: Set<String>,
     isLoading: Boolean,
+    isLoadingMore: Boolean = false,
+    hasMore: Boolean = false,
     errorMessage: String?,
     hasIdentity: Boolean,
     onViewModeChange: (StarsViewMode) -> Unit,
     onSelectList: (String) -> Unit,
     onRefresh: () -> Unit,
+    onLoadMore: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onItemClick: (DiscoverCacheEntity) -> Unit,
     onToggleWatch: (DiscoverCacheEntity) -> Unit,
@@ -167,6 +171,14 @@ fun StarsScreen(
                         isWatched = watchedIds.contains("gh:${item.fullName}"),
                         onClick = { onItemClick(item) },
                         onToggleWatch = { onToggleWatch(item) }
+                    )
+                }
+                item {
+                    LoadMoreFooter(
+                        hasMore = hasMore,
+                        isLoading = isLoadingMore,
+                        onLoadMore = onLoadMore,
+                        testTag = "stars_load_more"
                     )
                 }
                 item { Spacer(modifier = Modifier.height(72.dp)) }

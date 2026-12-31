@@ -9,7 +9,8 @@ interface NpmRegistryService {
     @GET("-/v1/search")
     suspend fun searchPackages(
         @Query("text") text: String,
-        @Query("size") size: Int = 20
+        @Query("size") size: Int = 20,
+        @Query("from") from: Int = 0
     ): Response<NpmSearchResponseDto>
 
     @GET("{packageName}")
