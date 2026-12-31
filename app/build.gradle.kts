@@ -65,8 +65,8 @@ android {
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   sourceSets {
-    getByName("test") {
-      assets.srcDir(layout.buildDirectory.dir("generated/roomTestAssets"))
+    getByName("debug") {
+      assets.srcDir(file("$buildDir/generated/roomDebugAssets"))
     }
   }
   dependenciesInfo {
@@ -126,13 +126,15 @@ ksp {
   arg("room.schemaLocation", "$projectDir/schemas")
 }
 
-val prepareRoomTestAssets by tasks.registering(Copy::class) {
+val prepareRoomDebugAssets by tasks.registering(Copy::class) {
   from(layout.projectDirectory.dir("schemas"))
-  into(layout.buildDirectory.dir("generated/roomTestAssets/schemas"))
+  into(layout.buildDirectory.dir("generated/roomDebugAssets"))
 }
 
 tasks.configureEach {
-  if (name.contains("UnitTest")) {
-    dependsOn(prepareRoomTestAssets)
+  if (name != "prepareRoomDebugAssets" && name.contains("Debug") &&
+    (name.contains("Assets") || name.contains("UnitTest"))
+  ) {
+    dependsOn(prepareRoomDebugAssets)
   }
 }

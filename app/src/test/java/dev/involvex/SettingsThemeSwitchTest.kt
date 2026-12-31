@@ -3,10 +3,12 @@ package dev.involvex
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import dev.involvex.data.local.AppPreferences
 import dev.involvex.data.local.ThemeMode
 import dev.involvex.ui.screens.SettingsScreen
@@ -62,8 +64,10 @@ class SettingsThemeSwitchTest {
             }
         }
 
-        composeRule.onNodeWithTag("theme_mode_oled_dark").performScrollTo().assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithTag("theme_mode_system").performScrollTo().performClick()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("theme_mode_oled_dark"))
+        composeRule.onNodeWithTag("theme_mode_oled_dark").assertIsDisplayed().assertIsSelected()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("theme_mode_system"))
+        composeRule.onNodeWithTag("theme_mode_system").performClick()
         composeRule.waitForIdle()
         assertEquals(ThemeMode.SYSTEM, selectedMode)
     }

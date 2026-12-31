@@ -28,15 +28,17 @@ class RoomSchemaSmokeTest {
 
     @Test
     fun exportedV4SchemaCreatesAndReopens() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "schema-smoke.db"
-        helper.createDatabase(dbName, 4).apply {
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+        helper.createDatabase(dbFile.absolutePath, 4).apply {
             query("SELECT name FROM sqlite_master WHERE type='table' AND name='watched_items'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
             }
             close()
         }
 
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val roomDb = Room.databaseBuilder(context, RepoPulseDatabase::class.java, dbName)
             .allowMainThreadQueries()
             .build()

@@ -91,7 +91,7 @@ class RepoPulseRepositorySyncTest {
 
         val result = repository.syncSingleItem("gh:square/okhttp", emitAlerts = false)
 
-        assertTrue(result is RepoResult.Success)
+        assertTrue("sync failed: $result", result is RepoResult.Success)
         val stored = database.watchedItemDao().getById("gh:square/okhttp")!!
         assertEquals("square/okhttp", stored.fullName)
         assertEquals("An HTTP client", stored.description)
@@ -123,7 +123,7 @@ class RepoPulseRepositorySyncTest {
 
         val result = repository.syncSingleItem("gh:square/okhttp", emitAlerts = true)
 
-        assertTrue(result is RepoResult.Success)
+        assertTrue("sync failed: $result", result is RepoResult.Success)
         val stored = database.watchedItemDao().getById("gh:square/okhttp")!!
         assertEquals("v1.1.0", stored.latestVersion)
         assertEquals(1, historyFetches.get())
@@ -157,7 +157,7 @@ class RepoPulseRepositorySyncTest {
 
         val result = repository.syncSingleItem("gh:square/okhttp", emitAlerts = true)
 
-        assertTrue(result is RepoResult.Success)
+        assertTrue("sync failed: $result", result is RepoResult.Success)
         assertEquals(0, historyFetches.get())
         assertEquals("v1.0.0", database.releaseNoteDao().getNotesForItem("gh:square/okhttp").single().version)
         assertTrue(repository.alerts.first().isEmpty())
