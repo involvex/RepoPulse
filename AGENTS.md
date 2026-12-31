@@ -5,7 +5,7 @@
 - Debug APK: `.\gradlew.bat :app:assembleDebug`
 - Combined: `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`
 - GitHub CI: `.github/workflows/ci.yml` (PRs, `main`, dispatch)
-- GitHub Release: `.github/workflows/release.yml` (tag push or dispatch; publishes a debug APK)
+- GitHub Release: `.github/workflows/release.yml` (tag push or dispatch; publishes a signed release APK when the `ANDROID_*` signing secrets are set, otherwise a debug APK fallback)
 - Release cut: `.\release.ps1 -Bump Minor` or `.\release.ps1 -Version 1.2.0` (`-DryRun` / `-SkipTests`; tags match `app/build.gradle.kts` versionName)
 
 ## Layout
@@ -26,15 +26,15 @@
 - Backup JSON is version 2 (`items`, `savedFilters`, allowlisted non-secret `preferences`); v1 payloads with only `items` still import
 
 ## Gotchas
-- Room uses destructive fallback; schema version is 4 after stars cache fields. Exported schema lives in `app/schemas`; debug unit tests copy it into generated debug assets because Robolectric reads `mergeDebugAssets`
+- Room schema version is 4 with explicit migrations in `Migrations.kt` (1→2 pending-watch queue, 2→3 release notes, 3→4 discover-cache stars fields); there is no destructive fallback, so upgrades keep local data. Exported schemas 1–4 live in `app/schemas`; debug unit tests copy them into generated debug assets because Robolectric reads `mergeDebugAssets`. Migration coverage is `RoomMigrationTest`
 - Star lists have no REST API; GraphQL `viewer.lists` / `user.lists` is required
 - Hiding the CI tab swaps the third destination to Stars; CI alerts and widgets stay enabled
 - `org.json` unit tests need Robolectric; JVM stubs are not mocked
 - Robolectric does not provide `AndroidKeyStore`; token encrypt/decrypt round-trips need a device, while restore tests can seed undecryptable ciphertext
 - Default `JAVA_HOME` on this machine may be Java 17; Robolectric SDK 36 needs Java 21
 - `debug.keystore` is committed so CI and GitHub debug releases share one signature
-- Release signing uses `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, optional `KEY_ALIAS` (default `upload`)
-- GitHub Releases currently publish `assembleDebug` APKs and do not need upload-key secrets
+- Release signing uses `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, optional `KEY_ALIAS` (default `upload`), with `ANDROID_KEYSTORE_PATH` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_PASSWORD` / `ANDROID_KEY_ALIAS` accepted as aliases; without a keystore file plus both passwords the release build type stays unsigned so local/CI builds do not break
+- GitHub Releases publish a signed `:app:assembleRelease` APK (verified with `apksigner`) when `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` secrets are set, and fall back to the debug APK with a warning otherwise. Debug installs cannot update in place to a signed release (different signature); testers must export a backup and reinstall once
 - CI injects `VERSION_NAME` / `VERSION_CODE` from the release tag
 - Dependabot Maven alerts on `settings.gradle.kts` are AGP/UTP/Robolectric build transitives; patched versions are forced in `gradle/dependabot-overrides.gradle.kts`
 - Unmatched share text is ignored; `MainActivity` is `singleTop`, so shares and shortcuts also arrive in `onNewIntent`
@@ -43,7 +43,7 @@
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- Localization foundation (en + `values-de` for navigation, Watchlist, Discover, Settings) is on `cursor/localization-foundation-8441`.
+- Real-user update prep (explicit Room migrations, signed release APKs, MIT `LICENSE`, download/install docs) is on `cursor/real-user-updates-c12c`.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device

@@ -1,19 +1,16 @@
 # Roadmap
 
-**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 68 unit tests green (`:app:testDebugUnitTest`, JDK 21)
+**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 72 unit tests green (`:app:testDebugUnitTest`, JDK 21)
 
 ## Now
 
-- [ ] **Room real migrations** (M) — v4 schema is exported under `app/schemas`. Write an explicit migration for the next schema bump and stop `fallbackToDestructiveMigration(dropAllTables = true)`. · verify: migration test (Robolectric, else `androidTest`)
+- [ ] **R8 minified release build** (M) — `isMinifyEnabled = false` today. Enable R8 + resource shrinking with keep rules for Retrofit/Moshi/Glance/WorkManager receivers; depends on the signed release item. · verify: `:app:assembleRelease`, then smoke-test on device
 
 ## Next
 
-- [ ] **Signed release pipeline in `release.yml`** (M, needs repo secrets) — `signingConfigs.release` already reads `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`/`KEY_ALIAS`, but the workflow only builds and publishes the debug APK. When secrets exist: decode base64 keystore, run `:app:assembleRelease`, `apksigner verify`, publish `RepoPulse-<tag>.apk`; otherwise keep the current debug path. Update README + AGENTS.md. · verify: release workflow run + artifact signature check
-- [ ] **R8 minified release build** (M) — `isMinifyEnabled = false` today. Enable R8 + resource shrinking with keep rules for Retrofit/Moshi/Glance/WorkManager receivers; depends on the signed release item. · verify: `:app:assembleRelease`, then smoke-test on device
+- [ ] **GitHub Issues/PR inbox** (L) — assigned/review-requested issues and PRs via token-backed API, new Room entity + cached feed + alert channel, behind a settings toggle like CI/Stars.
 
 ## Later
-
-- [ ] **GitHub Issues/PR inbox** (L) — assigned/review-requested issues and PRs via token-backed API, new Room entity + cached feed + alert channel, behind a settings toggle like CI/Stars.
 - [ ] **Failed-step log preview** (M–L) — authenticated jobs/logs download with truncation; larger payload and token-scope risk.
 - [ ] **F-Droid readiness** (M, gated) — only after dep cleanup + signed release: fastlane/metadata, reproducible build notes; do not open the submission before release flow is stable.
 - [ ] **Baseline Profile for startup/scroll** (M) — needs a macrobenchmark module and a physical device.
@@ -39,3 +36,6 @@
 - [x] Test seams: configurable API base URLs, MockWebServer/Room DAO/Compose suites, and exported v4 Room schema (60 unit tests).
 - [x] Versioned backup/restore v2 with SAF file picker: watchlist, saved filters, and non-secret prefs; v1 clipboard imports still work; GitHub token is never exported.
 - [x] Localization foundation for navigation, Watchlist, Discover, and Settings: English default plus `values-de`, stable `testTag`s. CI, Stars, item detail, and alerts still use hardcoded English.
+- [x] Explicit Room migrations 1→2→3→4 in `Migrations.kt` (no destructive fallback); exported schemas 1–4 under `app/schemas` with Robolectric `RoomMigrationTest` coverage, so schema upgrades keep local data.
+- [x] Signed release pipeline in `release.yml`: decode `ANDROID_KEYSTORE_BASE64`, run `:app:assembleRelease`, verify with `apksigner`, publish `RepoPulse-<tag>.apk`; debug APK fallback with a warning when the `ANDROID_*` secrets are absent, and opt-in Gradle signing so local/CI builds without secrets keep working.
+- [x] MIT `LICENSE` and a README download/install entry (GitHub Releases, one-time backup-and-reinstall when existing debug testers switch to a signed release).

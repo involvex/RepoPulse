@@ -2,6 +2,23 @@
 
 Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and quick-glance widgets for GitHub repos, topics, and npm packages.
 
+## Download and installation
+
+1. Open the [latest GitHub Release](https://github.com/involvex/RepoPulse/releases/latest) (or browse [all releases](https://github.com/involvex/RepoPulse/releases)).
+2. Download the APK asset for the version you want: `RepoPulse-<version>.apk` for a signed release build. Older fallback assets end in `-debug.apk`.
+3. Open the downloaded APK on your Android device. If Android blocks the install, allow installs from your browser or file manager (Android Settings → Apps → Special app access → Install unknown apps) and try again.
+4. Tap **Install**, then open RepoPulse. No account is required; optionally save a GitHub token or username in Settings for private repos, higher rate limits, Stars lists, and workflow re-runs.
+
+### Upgrading from a debug build to a signed release
+
+Debug APKs and signed release APKs use different signing keys, so Android cannot update a debug install in place with a signed release APK.
+
+1. In the debug build, open **Settings → Backup** and export a backup (file or clipboard). The GitHub token is never included in a backup; re-add it after the switch.
+2. Uninstall the debug build.
+3. Install the signed release APK from GitHub Releases and restore your backup if you exported one.
+
+Later signed releases use the same signing key and update in place as normal upgrades. Local database upgrades also keep your data: Room now migrates the on-device database in place instead of recreating it.
+
 ## Features
 
 - **Watchlist** for GitHub repositories (`gh:owner/repo`), npm packages (`npm:package`), and GitHub topics (`topic:slug`)
@@ -50,8 +67,25 @@ Cut a release from a clean `main` checkout with [`release.ps1`](release.ps1). Th
 
 `-DryRun` prints the planned version, gradle diff, and changelog without writing, committing, tagging, or pushing. Tests run unless you pass `-SkipTests`.
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) builds a debug APK and publishes a GitHub Release when a tag is pushed, or when the workflow is dispatched. The GitHub Release body is the matching `CHANGELOG.md` section when present. No upload-key secrets are required.
+[`.github/workflows/release.yml`](.github/workflows/release.yml) publishes a GitHub Release when a tag is pushed, or when the workflow is dispatched. The GitHub Release body is the matching `CHANGELOG.md` section when present.
+
+When the release signing secrets are configured (see below), the workflow builds `:app:assembleRelease`, verifies the APK with `apksigner`, and publishes `RepoPulse-<tag>.apk`. Without those secrets it falls back to the debug APK signed with the committed `debug.keystore` and warns in the run log, so releases keep working before the secrets exist. Local and CI builds without secrets are unaffected: release signing in [`app/build.gradle.kts`](app/build.gradle.kts) stays unsigned unless a keystore path and both passwords are provided (`KEYSTORE_PATH` / `STORE_PASSWORD` / `KEY_PASSWORD` / `KEY_ALIAS`, or the `ANDROID_*` aliases).
 
 Dispatch from **Actions → Release → Run workflow**. Enter a tag such as `v1.0.0` when running from a branch.
 
-The APK is signed with the committed `debug.keystore`, so later GitHub debug builds can update an existing install. The tag (`v1.2.3` or `1.2.3`) becomes the APK `versionName`; `versionCode` is derived from major/minor/patch.
+The tag (`v1.2.3` or `1.2.3`) becomes the APK `versionName`; `versionCode` is derived from major/minor/patch.
+
+### Maintainers: release signing secrets
+
+Create these repository secrets in GitHub (**Settings → Secrets and variables → Actions**) to publish signed release APKs:
+
+- `ANDROID_KEYSTORE_BASE64` — base64-encoded upload keystore (`.jks`)
+- `ANDROID_KEYSTORE_PASSWORD` — keystore password
+- `ANDROID_KEY_ALIAS` — key alias inside the keystore (the build falls back to `upload`)
+- `ANDROID_KEY_PASSWORD` — password for that key
+
+Encode the keystore without line breaks, for example with `base64 -w 0 upload-key.jks` on Linux/macOS. Keep the keystore file and passwords safe: losing them means future signed releases can no longer update existing installs. Existing debug installs must switch once via the backup-and-reinstall steps under [Download and installation](#upgrading-from-a-debug-build-to-a-signed-release).
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).

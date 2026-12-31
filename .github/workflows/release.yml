@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build and publish debug GitHub Release
+    name: Build and publish GitHub Release
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -174,38 +174,127 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      - name: Decode release keystore if secrets are configured
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEY_PASSWORD:-}" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/upload-key.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            {
+              echo "signed=true"
+              echo "keystore_path=$KEYSTORE_PATH"
+            } >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are configured; building a signed release APK."
+            {
+              echo "### Release signing"
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              echo "| Signed release APK | \`yes\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "signed=false"
+              echo "keystore_path="
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets are not configured (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Publishing the debug APK fallback; add the secrets to publish signed release APKs."
+            {
+              echo "### Release signing"
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              echo "| Signed release APK | \`no (debug fallback)\` |"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Check debug keystore
+        if: steps.signing.outputs.signed != 'true'
         run: |
           if [ ! -f debug.keystore ]; then
             echo "::error::debug.keystore is missing. GitHub debug releases need the committed project debug keystore."
             exit 1
           fi
 
-      - name: Unit tests and debug APK
+      - name: Unit tests and APK
         env:
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
-        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
-
-      - name: Stage debug APK
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK" ]; then
-            echo "::error::Debug APK not found at $APK"
-            ls -la app/build/outputs/apk/debug || true
+          if [ "$SIGNED" = "true" ]; then
+            ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace
+          else
+            ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace
+          fi
+
+      - name: Stage APK
+        id: stage
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "$SIGNED" = "true" ]; then
+            APK="app/build/outputs/apk/release/app-release.apk"
+            if [ ! -f "$APK" ]; then
+              echo "::error::Release APK not found at $APK"
+              ls -la app/build/outputs/apk/release || true
+              exit 1
+            fi
+            STAGED="dist/RepoPulse-${TAG}.apk"
+            cp "$APK" "$STAGED"
+            {
+              echo "apk_path=$STAGED"
+              echo "artifact_name=RepoPulse-${TAG}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            APK="app/build/outputs/apk/debug/app-debug.apk"
+            if [ ! -f "$APK" ]; then
+              echo "::error::Debug APK not found at $APK"
+              ls -la app/build/outputs/apk/debug || true
+              exit 1
+            fi
+            STAGED="dist/RepoPulse-${TAG}-debug.apk"
+            cp "$APK" "$STAGED"
+            {
+              echo "apk_path=$STAGED"
+              echo "artifact_name=RepoPulse-${TAG}-debug"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify release signature
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          APK: ${{ steps.stage.outputs.apk_path }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER="$(command -v apksigner || true)"
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in the Android SDK build-tools."
             exit 1
           fi
-          mkdir -p dist
-          cp "$APK" "dist/RepoPulse-${TAG}-debug.apk"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
 
-      - name: Upload debug APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: RepoPulse-${{ steps.meta.outputs.tag }}-debug
-          path: dist/RepoPulse-${{ steps.meta.outputs.tag }}-debug.apk
+          name: ${{ steps.stage.outputs.artifact_name }}
+          path: ${{ steps.stage.outputs.apk_path }}
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -213,7 +302,7 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: RepoPulse ${{ steps.meta.outputs.tag }}
-          files: dist/RepoPulse-${{ steps.meta.outputs.tag }}-debug.apk
+          files: ${{ steps.stage.outputs.apk_path }}
           body_path: release-notes.md
           generate_release_notes: false
           prerelease: ${{ steps.meta.outputs.prerelease }}

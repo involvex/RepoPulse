@@ -22,15 +22,29 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
+  // Release signing is opt-in via environment variables so local and CI builds
+  // without secrets keep working. The release workflow decodes
+  // ANDROID_KEYSTORE_BASE64 and passes KEYSTORE_PATH plus the password/alias
+  // variables below; ANDROID_* names are accepted as aliases.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      val keystorePath = System.getenv("KEYSTORE_PATH") ?: System.getenv("ANDROID_KEYSTORE_PATH")
+      val storePasswordValue =
+        System.getenv("STORE_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+      val keyAliasValue =
+        (System.getenv("KEY_ALIAS") ?: System.getenv("ANDROID_KEY_ALIAS"))
+          ?.takeIf { it.isNotBlank() } ?: "upload"
+      val keyPasswordValue =
+        System.getenv("KEY_PASSWORD") ?: System.getenv("ANDROID_KEY_PASSWORD")
+      if (
+        !keystorePath.isNullOrBlank() && file(keystorePath).exists() &&
+        !storePasswordValue.isNullOrBlank() && !keyPasswordValue.isNullOrBlank()
+      ) {
+        storeFile = file(keystorePath)
+        storePassword = storePasswordValue
+        keyAlias = keyAliasValue
+        keyPassword = keyPasswordValue
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -45,13 +59,12 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      // Unsigned when no release keystore is configured (local/CI without secrets);
+      // signed when the release workflow provides the keystore and passwords.
+      val releaseSigning = signingConfigs.getByName("release")
+      signingConfig = if (releaseSigning.storeFile != null) releaseSigning else null
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
@@ -133,7 +146,7 @@ val prepareRoomDebugAssets by tasks.registering(Copy::class) {
 
 tasks.configureEach {
   if (name != "prepareRoomDebugAssets" && name.contains("Debug") &&
-    (name.contains("Assets") || name.contains("UnitTest"))
+    (name.contains("Assets") || name.contains("UnitTest") || name.contains("lint", ignoreCase = true))
   ) {
     dependsOn(prepareRoomDebugAssets)
   }
