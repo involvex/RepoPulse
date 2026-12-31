@@ -663,7 +663,9 @@ private fun RepoPulseShell(
                             onClearCache = { viewModel.clearCache() },
                             onExportWatchlist = { viewModel.generateExportJson() },
                             onDismissExport = { viewModel.dismissExportJson() },
-                            onImportWatchlist = { viewModel.importWatchlistJson(it) }
+                            onImportWatchlist = { viewModel.importWatchlistJson(it) },
+                            onSaveBackupUri = { viewModel.saveBackupToUri(it) },
+                            onImportBackupUri = { viewModel.importBackupFromUri(it) }
                         )
                     }
 

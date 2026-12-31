@@ -1,6 +1,6 @@
 # Roadmap
 
-**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 60 unit tests green (`:app:testDebugUnitTest`, JDK 21)
+**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 66 unit tests green (`:app:testDebugUnitTest`, JDK 21)
 
 ## Now
 
@@ -8,7 +8,6 @@
 
 ## Next
 
-- [ ] **Versioned backup/restore v2 with SAF file picker** (M) — `exportWatchlistJson()`/`importWatchlistJson()` cover watchlist only; `SettingsScreen` dialogs are clipboard-only. Add a versioned JSON envelope including saved filters + non-secret prefs, keep v1 imports working, add `CreateDocument`/`OpenDocument` save/load buttons beside clipboard. · verify: round-trip unit tests
 - [ ] **Room real migrations** (M) — v4 schema is exported under `app/schemas`. Write an explicit migration for the next schema bump and stop `fallbackToDestructiveMigration(dropAllTables = true)`. · verify: migration test (Robolectric, else `androidTest`)
 - [ ] **Signed release pipeline in `release.yml`** (M, needs repo secrets) — `signingConfigs.release` already reads `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`/`KEY_ALIAS`, but the workflow only builds and publishes the debug APK. When secrets exist: decode base64 keystore, run `:app:assembleRelease`, `apksigner verify`, publish `RepoPulse-<tag>.apk`; otherwise keep the current debug path. Update README + AGENTS.md. · verify: release workflow run + artifact signature check
 - [ ] **R8 minified release build** (M) — `isMinifyEnabled = false` today. Enable R8 + resource shrinking with keep rules for Retrofit/Moshi/Glance/WorkManager receivers; depends on the signed release item. · verify: `:app:assembleRelease`, then smoke-test on device
@@ -39,3 +38,4 @@
 - [x] Share-to-watch from `ACTION_SEND` text, plus launcher shortcuts for Sync all and Discover.
 - [x] CI run jobs and failed-step breakdown on the workflow run sheet.
 - [x] Test seams: configurable API base URLs, MockWebServer/Room DAO/Compose suites, and exported v4 Room schema (60 unit tests).
+- [x] Versioned backup/restore v2 with SAF file picker: watchlist, saved filters, and non-secret prefs; v1 clipboard imports still work; GitHub token is never exported.

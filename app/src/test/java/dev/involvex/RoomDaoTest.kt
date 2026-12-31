@@ -9,6 +9,7 @@ import dev.involvex.data.local.AlertType
 import dev.involvex.data.local.CiStatus
 import dev.involvex.data.local.DiscoverCacheEntity
 import dev.involvex.data.local.RepoPulseDatabase
+import dev.involvex.data.local.SavedFilterEntity
 import dev.involvex.data.local.SourceType
 import dev.involvex.data.local.WatchedItemEntity
 import kotlinx.coroutines.flow.first
@@ -58,6 +59,29 @@ class RoomDaoTest {
         dao.deleteById(item.id)
         assertEquals(0, dao.count())
         assertNull(dao.getById(item.id))
+    }
+
+    @Test
+    fun savedFilterInsertAndGetAllRoundTrip() = runBlocking {
+        val dao = database.savedFilterDao()
+        dao.insert(
+            SavedFilterEntity(
+                label = "Failing GitHub",
+                sourceFilter = "GITHUB",
+                ciFilter = "FAILING",
+                sortOrder = "NAME",
+                query = "okhttp"
+            )
+        )
+
+        val stored = dao.getAll()
+        assertEquals(1, stored.size)
+        assertEquals("Failing GitHub", stored.single().label)
+        assertEquals("GITHUB", stored.single().sourceFilter)
+        assertEquals("okhttp", stored.single().query)
+
+        dao.deleteById(stored.single().id)
+        assertTrue(dao.getAll().isEmpty())
     }
 
     @Test

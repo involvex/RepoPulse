@@ -3,7 +3,10 @@ package dev.involvex.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +61,9 @@ import dev.involvex.data.local.ThemeMode
 import dev.involvex.data.local.WatchedItemEntity
 import dev.involvex.data.repository.TimeFormatting
 import dev.involvex.ui.theme.JetBrainsMonoFontFamily
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -86,12 +92,24 @@ fun SettingsScreen(
     onExportWatchlist: () -> Unit,
     onDismissExport: () -> Unit,
     onImportWatchlist: (String) -> Unit,
+    onSaveBackupUri: (Uri) -> Unit = {},
+    onImportBackupUri: (Uri) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var tokenInput by remember { mutableStateOf("") }
     var usernameInput by remember(preferences.githubUsername) { mutableStateOf(preferences.githubUsername) }
     var showImportDialog by remember { mutableStateOf(false) }
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) onSaveBackupUri(uri)
+    }
+    val loadBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportBackupUri(uri)
+    }
 
     val intervals = listOf(15 to "15m", 30 to "30m", 60 to "1h", 240 to "4h", 0 to "Off")
     val passingCount = remember(watchedItems) { watchedItems.count { it.ciStatus == CiStatus.PASSING.name } }
@@ -541,6 +559,32 @@ fun SettingsScreen(
                         Text("Import JSON")
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+                            saveBackupLauncher.launch("repopulse-backup-$stamp.json")
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_export_file_button")
+                    ) {
+                        Text("Save to file")
+                    }
+                    OutlinedButton(
+                        onClick = { loadBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_import_file_button")
+                    ) {
+                        Text("Load from file")
+                    }
+                }
+                Text(
+                    text = "File backups include saved filters and settings. The GitHub token is never included.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
