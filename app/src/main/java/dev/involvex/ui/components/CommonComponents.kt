@@ -52,9 +52,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.involvex.R
 import dev.involvex.data.local.CiStatus
 import dev.involvex.data.local.SourceType
 import dev.involvex.data.repository.TimeFormatting
@@ -70,31 +72,31 @@ fun CiStatusBadge(
         CiStatus.PASSING -> Quad(
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.primary,
-            "PASS",
+            stringResource(R.string.common_ci_pass),
             Icons.Outlined.CheckCircle
         )
         CiStatus.FAILING -> Quad(
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.error,
-            "FAIL",
+            stringResource(R.string.common_ci_fail),
             Icons.Outlined.ErrorOutline
         )
         CiStatus.RUNNING -> Quad(
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.secondary,
-            "RUN",
+            stringResource(R.string.common_ci_run),
             Icons.Outlined.Sync
         )
         CiStatus.QUEUED -> Quad(
             MaterialTheme.colorScheme.tertiaryContainer,
             MaterialTheme.colorScheme.tertiary,
-            "QUEUE",
+            stringResource(R.string.common_ci_queue),
             Icons.Outlined.Schedule
         )
         CiStatus.UNKNOWN -> Quad(
             MaterialTheme.colorScheme.surfaceContainerHigh,
             MaterialTheme.colorScheme.onSurfaceVariant,
-            "N/A",
+            stringResource(R.string.common_ci_na),
             Icons.Outlined.Schedule
         )
     }
@@ -111,7 +113,7 @@ fun CiStatusBadge(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = "CI status $label",
+                contentDescription = stringResource(R.string.common_ci_status, label),
                 tint = fg,
                 modifier = Modifier.size(12.dp)
             )
@@ -142,9 +144,9 @@ fun SourcePill(
         SourceType.GITHUB -> MaterialTheme.colorScheme.primaryContainer
     }
     val label = when (kind) {
-        SourceType.NPM -> "NPM"
-        SourceType.TOPIC -> "TOPIC"
-        SourceType.GITHUB -> "GH"
+        SourceType.NPM -> stringResource(R.string.common_source_npm)
+        SourceType.TOPIC -> stringResource(R.string.common_source_topic)
+        SourceType.GITHUB -> stringResource(R.string.common_source_gh)
     }
     val icon = when (kind) {
         SourceType.NPM -> Icons.Outlined.Inventory2
@@ -165,9 +167,9 @@ fun SourcePill(
             Icon(
                 imageVector = icon,
                 contentDescription = when (kind) {
-                    SourceType.NPM -> "npm package"
-                    SourceType.TOPIC -> "GitHub topic"
-                    SourceType.GITHUB -> "GitHub repository"
+                    SourceType.NPM -> stringResource(R.string.common_npm_package)
+                    SourceType.TOPIC -> stringResource(R.string.common_github_topic)
+                    SourceType.GITHUB -> stringResource(R.string.common_github_repository)
                 },
                 tint = tint,
                 modifier = Modifier.size(11.dp)
@@ -199,9 +201,9 @@ fun StatusBanner(
     val fg = if (!isOnline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
     val icon = if (!isOnline) Icons.Outlined.CloudOff else Icons.Outlined.WarningAmber
     val text = if (!isOnline) {
-        "Offline mode · showing cached data (${TimeFormatting.relativeTime(lastSyncEpochMs)})"
+        stringResource(R.string.banner_offline, TimeFormatting.relativeTime(lastSyncEpochMs))
     } else {
-        "GitHub quota low ($rateLimitRemaining/$rateLimitLimit left)"
+        stringResource(R.string.banner_quota_low, rateLimitRemaining, rateLimitLimit)
     }
 
     Surface(
@@ -237,7 +239,7 @@ fun StatusBanner(
                     modifier = Modifier.testTag("banner_add_token_button")
                 ) {
                     Text(
-                        text = "Add Token",
+                        text = stringResource(R.string.banner_add_token),
                         style = MaterialTheme.typography.labelLarge,
                         color = fg
                     )
@@ -261,7 +263,7 @@ fun SparklineChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Not enough download history yet",
+                text = stringResource(R.string.sparkline_empty),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -428,7 +430,7 @@ fun AddItemDialog(
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
-                text = "Add to Watchlist",
+                text = stringResource(R.string.add_dialog_title),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -438,19 +440,19 @@ fun AddItemDialog(
                     FilterChip(
                         selected = selectedSource == SourceType.GITHUB,
                         onClick = { selectedSource = SourceType.GITHUB },
-                        label = { Text("GitHub Repo") },
+                        label = { Text(stringResource(R.string.add_dialog_github)) },
                         modifier = Modifier.testTag("add_source_github")
                     )
                     FilterChip(
                         selected = selectedSource == SourceType.NPM,
                         onClick = { selectedSource = SourceType.NPM },
-                        label = { Text("npm Package") },
+                        label = { Text(stringResource(R.string.add_dialog_npm)) },
                         modifier = Modifier.testTag("add_source_npm")
                     )
                     FilterChip(
                         selected = selectedSource == SourceType.TOPIC,
                         onClick = { selectedSource = SourceType.TOPIC },
-                        label = { Text("Topic") },
+                        label = { Text(stringResource(R.string.add_dialog_topic)) },
                         modifier = Modifier.testTag("add_source_topic")
                     )
                 }
@@ -460,9 +462,9 @@ fun AddItemDialog(
                     label = {
                         Text(
                             when (selectedSource) {
-                                SourceType.GITHUB -> "owner/repo or URL"
-                                SourceType.NPM -> "package name or @scope/pkg"
-                                SourceType.TOPIC -> "topic slug or topics URL"
+                                SourceType.GITHUB -> stringResource(R.string.add_dialog_label_github)
+                                SourceType.NPM -> stringResource(R.string.add_dialog_label_npm)
+                                SourceType.TOPIC -> stringResource(R.string.add_dialog_label_topic)
                             }
                         )
                     },
@@ -497,7 +499,7 @@ fun AddItemDialog(
                 enabled = !isSubmitting,
                 modifier = Modifier.testTag("add_item_cancel")
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         },
         confirmButton = {
@@ -517,7 +519,7 @@ fun AddItemDialog(
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                 }
-                Text("Watch")
+                Text(stringResource(R.string.common_watch))
             }
         }
     )
@@ -550,7 +552,7 @@ fun LoadMoreFooter(
                 onClick = onLoadMore,
                 modifier = Modifier.testTag(testTag)
             ) {
-                Text("Load more")
+                Text(stringResource(R.string.common_load_more))
             }
         }
     }

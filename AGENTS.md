@@ -42,7 +42,7 @@
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- Backup/restore v2 with SAF file save/load is on `cursor/backup-v2-saf-42ab`.
+- Localization foundation (en + `values-de` for navigation, Watchlist, Discover, Settings) is on `cursor/localization-foundation-8441`.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
@@ -57,3 +57,4 @@
 - GitHub dependency submission (`gradle/actions/setup-gradle`) graphs plugin, UTP, and unit-test classpaths, which is why those transitives appear as Dependabot alerts
 - v2 backups restore saved filters by content match and apply only allowlisted preference keys; `version > 2` is rejected before any database write
 - Settings file backup uses SAF `CreateDocument`/`OpenDocument` beside the existing clipboard export/import dialogs
+- Watchlist, Discover, Settings, shared chrome, and leftover `MainActivity` titles read `strings.xml`; German lives in `values-de`. CI, Stars, item detail, and alerts still hardcode English. Keep `testTag`s and default English copy stable when extracting more screens

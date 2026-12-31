@@ -67,10 +67,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.involvex.R
 import dev.involvex.data.local.DiscoverCacheEntity
 import dev.involvex.data.local.SourceType
 import dev.involvex.data.repository.TimeFormatting
@@ -119,10 +121,31 @@ fun DiscoverScreen(
     var showCustomTagDialog by remember { mutableStateOf(false) }
 
     val languages = listOf("All", "Kotlin", "Java", "TypeScript", "JavaScript", "Rust", "Go", "Python", "Swift", "C++", "Dart", "Shell")
-    val starThresholds = listOf(0 to "Any Stars", 100 to "100+ ⭐", 500 to "500+ ⭐", 1000 to "1k+ ⭐", 5000 to "5k+ ⭐", 10000 to "10k+ ⭐", 50000 to "50k+ ⭐")
-    val downloadThresholds = listOf(0L to "Any DL", 1000L to "1k+/wk", 10000L to "10k+/wk", 50000L to "50k+/wk", 100000L to "100k+/wk", 500000L to "500k+/wk", 1000000L to "1M+/wk")
+    val starThresholds = listOf(
+        0 to stringResource(R.string.discover_any_stars),
+        100 to stringResource(R.string.discover_stars_100),
+        500 to stringResource(R.string.discover_stars_500),
+        1000 to stringResource(R.string.discover_stars_1000),
+        5000 to stringResource(R.string.discover_stars_5000),
+        10000 to stringResource(R.string.discover_stars_10000),
+        50000 to stringResource(R.string.discover_stars_50000)
+    )
+    val downloadThresholds = listOf(
+        0L to stringResource(R.string.discover_any_dl),
+        1000L to stringResource(R.string.discover_dl_1000),
+        10000L to stringResource(R.string.discover_dl_10000),
+        50000L to stringResource(R.string.discover_dl_50000),
+        100000L to stringResource(R.string.discover_dl_100000),
+        500000L to stringResource(R.string.discover_dl_500000),
+        1000000L to stringResource(R.string.discover_dl_1000000)
+    )
     val popularTags = listOf("All", "android", "compose", "ai", "cli", "react", "typescript", "devtools", "testing", "security", "web", "cloud", "ui", "utility")
-    val timeframes = listOf(1 to "24h", 7 to "7d", 30 to "30d", 0 to "All Time")
+    val timeframes = listOf(
+        1 to stringResource(R.string.discover_time_24h),
+        7 to stringResource(R.string.discover_time_7d),
+        30 to stringResource(R.string.discover_time_30d),
+        0 to stringResource(R.string.discover_all_time)
+    )
 
     val activeFilterCount = remember(language, minStars, minDownloads, tag, daysBack, source) {
         var count = 0
@@ -170,7 +193,7 @@ fun DiscoverScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Offline · Displaying cached repositories and packages from local storage. Tap any item to inspect.",
+                                text = stringResource(R.string.discover_offline_banner),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -188,7 +211,7 @@ fun DiscoverScreen(
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                         modifier = Modifier.testTag("discover_tab_github")
                     ) {
-                        Text("GitHub Repos")
+                        Text(stringResource(R.string.discover_tab_github))
                     }
                     SegmentedButton(
                         selected = source == SourceType.NPM,
@@ -196,7 +219,7 @@ fun DiscoverScreen(
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                         modifier = Modifier.testTag("discover_tab_npm")
                     ) {
-                        Text("npm Packages")
+                        Text(stringResource(R.string.discover_tab_npm))
                     }
                 }
             }
@@ -213,15 +236,20 @@ fun DiscoverScreen(
                         onValueChange = onQueryChange,
                         placeholder = {
                             Text(
-                                if (source == SourceType.GITHUB) "Search GitHub repos (e.g., coroutines, compose)…"
-                                else "Search npm packages (e.g., react, zod, vite)…"
+                                stringResource(
+                                    if (source == SourceType.GITHUB) R.string.discover_search_github
+                                    else R.string.discover_search_npm
+                                )
                             )
                         },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = {
                             if (query.isNotBlank()) {
                                 IconButton(onClick = { onQueryChange(""); onSearch() }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.discover_clear_search)
+                                    )
                                 }
                             }
                         },
@@ -248,7 +276,7 @@ fun DiscoverScreen(
                         ) {
                             Icon(
                                 imageVector = if (showAdvancedFilters) Icons.Outlined.Tune else Icons.Outlined.FilterList,
-                                contentDescription = "Toggle advanced filters",
+                                contentDescription = stringResource(R.string.discover_toggle_filters),
                                 tint = if (activeFilterCount > 0) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -263,7 +291,7 @@ fun DiscoverScreen(
                     ) {
                         Icon(Icons.Outlined.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Search")
+                        Text(stringResource(R.string.common_search))
                     }
                 }
             }
@@ -279,7 +307,7 @@ fun DiscoverScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Tag,
-                        contentDescription = "Tags",
+                        contentDescription = stringResource(R.string.discover_tags),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
@@ -290,7 +318,11 @@ fun DiscoverScreen(
                             onClick = {
                                 onTagChange(if (isSelected && t != "All") "All" else t)
                             },
-                            label = { Text(if (t == "All") "All Topics" else "#$t") },
+                            label = {
+                                Text(
+                                    if (t == "All") stringResource(R.string.discover_all_topics) else "#$t"
+                                )
+                            },
                             modifier = Modifier.testTag("discover_tag_${t.lowercase()}")
                         )
                     }
@@ -307,7 +339,7 @@ fun DiscoverScreen(
                     ) {
                         Icon(Icons.Outlined.Tag, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Watch topic #$tag")
+                        Text(stringResource(R.string.discover_watch_topic, tag))
                     }
                 }
             }
@@ -336,7 +368,7 @@ fun DiscoverScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Advanced Search & Filters",
+                                    text = stringResource(R.string.discover_advanced_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -349,7 +381,7 @@ fun DiscoverScreen(
                                     ) {
                                         Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Reset")
+                                        Text(stringResource(R.string.common_reset))
                                     }
                                 }
                             }
@@ -357,7 +389,7 @@ fun DiscoverScreen(
                             // 1. Language Filter (for GitHub)
                             if (source == SourceType.GITHUB) {
                                 Text(
-                                    text = "Programming Language",
+                                    text = stringResource(R.string.discover_language),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -371,7 +403,11 @@ fun DiscoverScreen(
                                         FilterChip(
                                             selected = language.equals(lang, ignoreCase = true),
                                             onClick = { onLanguageChange(lang) },
-                                            label = { Text(lang) },
+                                            label = {
+                                                Text(
+                                                    if (lang == "All") stringResource(R.string.common_all) else lang
+                                                )
+                                            },
                                             modifier = Modifier.testTag("discover_lang_${lang.lowercase()}")
                                         )
                                     }
@@ -381,7 +417,7 @@ fun DiscoverScreen(
                             // 2. Stars Filter (GitHub) or Weekly Downloads (npm)
                             if (source == SourceType.GITHUB) {
                                 Text(
-                                    text = "Minimum Stars",
+                                    text = stringResource(R.string.discover_min_stars),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -405,7 +441,7 @@ fun DiscoverScreen(
                                 }
                             } else {
                                 Text(
-                                    text = "Minimum Weekly Downloads",
+                                    text = stringResource(R.string.discover_min_downloads),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -432,7 +468,7 @@ fun DiscoverScreen(
                             // 3. Timeframe (GitHub trending)
                             if (source == SourceType.GITHUB) {
                                 Text(
-                                    text = "Activity Timeframe",
+                                    text = stringResource(R.string.discover_timeframe),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -455,7 +491,7 @@ fun DiscoverScreen(
 
                             // 4. Sort Order
                             Text(
-                                text = "Sort Order",
+                                text = stringResource(R.string.discover_sort_order),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -468,14 +504,21 @@ fun DiscoverScreen(
                                 FilterChip(
                                     selected = sort == "stars" || sort == "downloads",
                                     onClick = { onSortChange(if (source == SourceType.GITHUB) "stars" else "downloads") },
-                                    label = { Text(if (source == SourceType.GITHUB) "Most Stars" else "Most Downloads") },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                if (source == SourceType.GITHUB) R.string.discover_most_stars
+                                                else R.string.discover_most_downloads
+                                            )
+                                        )
+                                    },
                                     modifier = Modifier.testTag("discover_sort_popular")
                                 )
                                 if (source == SourceType.GITHUB) {
                                     FilterChip(
                                         selected = sort == "updated",
                                         onClick = { onSortChange("updated") },
-                                        label = { Text("Recently Updated") },
+                                        label = { Text(stringResource(R.string.discover_recently_updated)) },
                                         modifier = Modifier.testTag("discover_sort_updated")
                                     )
                                 }
@@ -505,7 +548,7 @@ fun DiscoverScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedButton(onClick = onSearch) { Text("Retry") }
+                            OutlinedButton(onClick = onSearch) { Text(stringResource(R.string.action_retry)) }
                         }
                     }
                 }
@@ -518,10 +561,11 @@ fun DiscoverScreen(
                 item {
                     EmptyStatePanel(
                         icon = Icons.Outlined.Explore,
-                        title = "No repositories or packages found",
-                        subtitle = if (!isOnline) "No cached items match your filters. Connect to the internet or clear filters."
-                        else "Try broadening your query, selecting different tags, or lowering minimum stars/downloads.",
-                        actionLabel = "Reset Filters & Refresh",
+                        title = stringResource(R.string.discover_empty_title),
+                        subtitle = stringResource(
+                            if (!isOnline) R.string.discover_empty_offline else R.string.discover_empty_online
+                        ),
+                        actionLabel = stringResource(R.string.discover_reset_refresh),
                         onAction = {
                             onResetFilters()
                             onSearch()
@@ -537,13 +581,19 @@ fun DiscoverScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${items.size} ${if (source == SourceType.GITHUB) "repositories" else "npm packages"}",
+                            text = stringResource(
+                                if (source == SourceType.GITHUB) R.string.discover_count_repos
+                                else R.string.discover_count_packages,
+                                items.size
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = if (isOnline) "Live Registry" else "Offline Cache",
+                            text = stringResource(
+                                if (isOnline) R.string.discover_live_registry else R.string.discover_offline_cache
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                         )
@@ -618,7 +668,7 @@ private fun DiscoverCard(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                        contentDescription = "Open ${item.fullName} in external app",
+                        contentDescription = stringResource(R.string.discover_open_external, item.fullName),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -676,8 +726,14 @@ private fun DiscoverCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = TimeFormatting.formatCompactCount(item.starsOrDownloads) +
-                            if (isNpm) "/wk" else "",
+                        text = if (isNpm) {
+                            stringResource(
+                                R.string.discover_downloads_week,
+                                TimeFormatting.formatCompactCount(item.starsOrDownloads)
+                            )
+                        } else {
+                            TimeFormatting.formatCompactCount(item.starsOrDownloads)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -702,7 +758,7 @@ private fun DiscoverCard(
                     ) {
                         Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Watching")
+                        Text(stringResource(R.string.common_watching))
                     }
                 } else {
                     Button(
@@ -715,7 +771,7 @@ private fun DiscoverCard(
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Watch")
+                        Text(stringResource(R.string.common_watch))
                     }
                 }
             }

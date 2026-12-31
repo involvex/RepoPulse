@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,9 +54,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.involvex.R
 import dev.involvex.data.local.CiStatus
 import dev.involvex.data.local.PendingWatchEntity
 import dev.involvex.data.local.SavedFilterEntity
@@ -138,7 +139,7 @@ fun WatchlistScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Queued offline (${pendingWatches.size}) · syncs when online",
+                                text = stringResource(R.string.watchlist_queued_offline, pendingWatches.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 fontWeight = FontWeight.SemiBold
@@ -164,7 +165,10 @@ fun WatchlistScreen(
                                     ) {
                                         Icon(
                                             Icons.Outlined.Close,
-                                            contentDescription = "Remove queued ${pending.displayName}",
+                                            contentDescription = stringResource(
+                                                R.string.watchlist_remove_queued,
+                                                pending.displayName
+                                            ),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -183,19 +187,19 @@ fun WatchlistScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SummaryStatPill(
-                            label = "Watched",
+                            label = stringResource(R.string.watchlist_stat_watched),
                             value = state.items.size.toString(),
                             accent = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         SummaryStatPill(
-                            label = "Passing",
+                            label = stringResource(R.string.watchlist_stat_passing),
                             value = passingCount.toString(),
                             accent = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         SummaryStatPill(
-                            label = "Failing",
+                            label = stringResource(R.string.watchlist_stat_failing),
                             value = failingCount.toString(),
                             accent = MaterialTheme.colorScheme.error,
                             modifier = Modifier.weight(1f)
@@ -207,12 +211,15 @@ fun WatchlistScreen(
                     OutlinedTextField(
                         value = state.query,
                         onValueChange = onQueryChange,
-                        placeholder = { Text("Filter watchlist…") },
+                        placeholder = { Text(stringResource(R.string.watchlist_filter_placeholder)) },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = {
                             if (state.query.isNotBlank()) {
                                 IconButton(onClick = { onQueryChange("") }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Clear filter")
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.watchlist_clear_filter)
+                                    )
                                 }
                             }
                         },
@@ -236,7 +243,7 @@ fun WatchlistScreen(
                             FilterChip(
                                 selected = state.sourceFilter == src,
                                 onClick = { onSourceFilterChange(src) },
-                                label = { Text(src.label) },
+                                label = { Text(watchSourceLabel(src)) },
                                 modifier = Modifier.testTag("filter_source_${src.name.lowercase()}")
                             )
                         }
@@ -246,7 +253,7 @@ fun WatchlistScreen(
                                 onClick = {
                                     onCiFilterChange(if (state.ciFilter == ci) WatchCiFilter.ALL else ci)
                                 },
-                                label = { Text(ci.label) },
+                                label = { Text(watchCiLabel(ci)) },
                                 modifier = Modifier.testTag("filter_ci_${ci.name.lowercase()}")
                             )
                         }
@@ -263,7 +270,10 @@ fun WatchlistScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.FilterList,
-                                contentDescription = "Sort by ${state.sortOrder.label}"
+                                contentDescription = stringResource(
+                                    R.string.watchlist_sort_by,
+                                    watchSortLabel(state.sortOrder)
+                                )
                             )
                         }
                         IconButton(
@@ -272,7 +282,7 @@ fun WatchlistScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.BookmarkAdd,
-                                contentDescription = "Save current filter preset"
+                                contentDescription = stringResource(R.string.watchlist_save_filter)
                             )
                         }
                     }
@@ -288,7 +298,7 @@ fun WatchlistScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Saved:",
+                                text = stringResource(R.string.watchlist_saved),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -300,7 +310,10 @@ fun WatchlistScreen(
                                     trailingIcon = {
                                         Icon(
                                             Icons.Outlined.Close,
-                                            contentDescription = "Delete preset ${preset.label}",
+                                            contentDescription = stringResource(
+                                                R.string.watchlist_delete_preset,
+                                                preset.label
+                                            ),
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .clickable { onDeleteSavedFilter(preset.id) }
@@ -326,9 +339,9 @@ fun WatchlistScreen(
                 item {
                     EmptyStatePanel(
                         icon = Icons.Outlined.Search,
-                        title = "No matching items",
-                        subtitle = "Try clearing your active filter chips or search query.",
-                        actionLabel = "Reset Filters",
+                        title = stringResource(R.string.watchlist_no_matching_title),
+                        subtitle = stringResource(R.string.watchlist_no_matching_subtitle),
+                        actionLabel = stringResource(R.string.common_reset_filters),
                         onAction = {
                             onQueryChange("")
                             onSourceFilterChange(WatchSourceFilter.ALL)
@@ -442,7 +455,9 @@ private fun WatchedItemCard(
                 ) {
                     Icon(
                         imageVector = if (item.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = if (item.isPinned) "Unpin item" else "Pin item",
+                        contentDescription = stringResource(
+                            if (item.isPinned) R.string.watchlist_unpin else R.string.watchlist_pin
+                        ),
                         tint = if (item.isPinned) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -487,16 +502,19 @@ private fun WatchedItemCard(
                     Icon(
                         imageVector = if (isNpm) Icons.Outlined.Download else Icons.Outlined.StarOutline,
                         contentDescription = when {
-                            isNpm -> "Weekly downloads"
-                            isTopic -> "Repositories"
-                            else -> "Stars"
+                            isNpm -> stringResource(R.string.watchlist_weekly_downloads)
+                            isTopic -> stringResource(R.string.watchlist_repositories)
+                            else -> stringResource(R.string.watchlist_stars)
                         },
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = if (isTopic) {
-                            "${TimeFormatting.formatCompactCount(item.starsOrDownloads)} repos"
+                            stringResource(
+                                R.string.watchlist_repos_count,
+                                TimeFormatting.formatCompactCount(item.starsOrDownloads)
+                            )
                         } else {
                             TimeFormatting.formatCompactCount(item.starsOrDownloads)
                         },
@@ -517,7 +535,9 @@ private fun WatchedItemCard(
                     Icon(
                         imageVector = if (item.notificationsEnabled) Icons.Outlined.NotificationsActive
                         else Icons.Outlined.NotificationsOff,
-                        contentDescription = if (item.notificationsEnabled) "Mute alerts" else "Enable alerts",
+                        contentDescription = stringResource(
+                            if (item.notificationsEnabled) R.string.watchlist_mute else R.string.watchlist_unmute
+                        ),
                         tint = if (item.notificationsEnabled) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -549,12 +569,12 @@ private fun WelcomeStarterSection(
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Track repos, packages & CI",
+                    text = stringResource(R.string.watchlist_welcome_title),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Add any public GitHub repository or npm package to monitor releases, weekly download velocity, and GitHub Actions status offline.",
+                    text = stringResource(R.string.watchlist_welcome_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -565,13 +585,13 @@ private fun WelcomeStarterSection(
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Repo, Package, or Topic")
+                    Text(stringResource(R.string.watchlist_add_cta))
                 }
             }
         }
 
         Text(
-            text = "Quick-start with live public stacks",
+            text = stringResource(R.string.watchlist_quick_start),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -599,12 +619,12 @@ private fun WelcomeStarterSection(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stack.title,
+                            text = starterTitle(stack),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = stack.subtitle,
+                            text = starterSubtitle(stack),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -613,7 +633,7 @@ private fun WelcomeStarterSection(
                         onClick = { onStackClick(stack) },
                         enabled = isOnline
                     ) {
-                        Text("Load")
+                        Text(stringResource(R.string.common_load))
                     }
                 }
             }
@@ -631,13 +651,13 @@ private fun SaveFilterDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Save Filter Preset") },
+        title = { Text(stringResource(R.string.watchlist_save_filter_title)) },
         text = {
             OutlinedTextField(
                 value = label,
                 onValueChange = { label = it },
-                label = { Text("Preset name") },
-                placeholder = { Text("Failing GH Builds") },
+                label = { Text(stringResource(R.string.watchlist_preset_name)) },
+                placeholder = { Text(stringResource(R.string.watchlist_preset_placeholder)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -645,15 +665,61 @@ private fun SaveFilterDialog(
             )
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) { Text("Cancel") }
+            OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
         confirmButton = {
             Button(
                 onClick = { onSave(label) },
                 enabled = label.isNotBlank()
             ) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         }
     )
+}
+
+@Composable
+private fun watchSourceLabel(filter: WatchSourceFilter): String = stringResource(
+    when (filter) {
+        WatchSourceFilter.ALL -> R.string.common_all
+        WatchSourceFilter.GITHUB -> R.string.common_github
+        WatchSourceFilter.NPM -> R.string.common_npm
+        WatchSourceFilter.TOPIC -> R.string.watchlist_filter_topics
+    }
+)
+
+@Composable
+private fun watchCiLabel(filter: WatchCiFilter): String = stringResource(
+    when (filter) {
+        WatchCiFilter.ALL -> R.string.watchlist_filter_any
+        WatchCiFilter.FAILING -> R.string.watchlist_filter_failing_ci
+        WatchCiFilter.PASSING -> R.string.watchlist_stat_passing
+        WatchCiFilter.RUNNING -> R.string.watchlist_filter_active
+        WatchCiFilter.PINNED -> R.string.watchlist_filter_pinned
+    }
+)
+
+@Composable
+private fun watchSortLabel(order: WatchSortOrder): String = stringResource(
+    when (order) {
+        WatchSortOrder.PINNED_UPDATED -> R.string.watchlist_sort_recent
+        WatchSortOrder.STARS_DOWNLOADS -> R.string.watchlist_sort_popular
+        WatchSortOrder.NAME -> R.string.watchlist_sort_name
+    }
+)
+
+@Composable
+private fun starterTitle(stack: StarterStack): String = when (stack.id) {
+    "android_kotlin" -> stringResource(R.string.starter_android_kotlin_title)
+    "web_ts" -> stringResource(R.string.starter_web_ts_title)
+    "devops_cli" -> stringResource(R.string.starter_devops_cli_title)
+    else -> stack.title
+}
+
+@Composable
+private fun starterSubtitle(stack: StarterStack): String = when (stack.id) {
+    "android_kotlin" -> stringResource(R.string.starter_android_kotlin_subtitle)
+    "web_ts" -> stringResource(R.string.starter_web_ts_subtitle)
+    "devops_cli" -> stringResource(R.string.starter_devops_cli_subtitle)
+    else -> stack.subtitle
 }

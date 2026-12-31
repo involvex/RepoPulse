@@ -13,6 +13,7 @@ Watchlist-first discovery, GitHub Actions CI monitoring, offline caching, and qu
 - **Alerts** and notifications for CI failures, recoveries, new releases, and topic feed updates
 - **Home-screen widgets** for CI health, the watchlist, trending npm packages, and recent updates
 - **Backup and restore** of the watchlist, saved filters, and non-secret settings as versioned JSON, via clipboard or a file you pick. The GitHub token is never included in a backup
+- **German UI** for navigation, Watchlist, Discover, and Settings when the device language is German. CI, Stars, item detail, and alerts still use English copy
 
 ## GitHub identity
 

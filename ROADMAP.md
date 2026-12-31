@@ -1,14 +1,13 @@
 # Roadmap
 
-**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 66 unit tests green (`:app:testDebugUnitTest`, JDK 21)
+**Last reviewed:** 2026-12-31 · **Open GitHub issues:** none · **Baseline:** 68 unit tests green (`:app:testDebugUnitTest`, JDK 21)
 
 ## Now
 
-- [ ] **Localization foundation** (M–L) — `strings.xml` has 24 entries while screens hardcode most copy (`MainActivity`, `WatchlistScreen`, `DiscoverScreen`, `SettingsScreen`, …). Extract navigation/watchlist/discover/settings strings first, add `values-de`, keep `testTag`s stable. · verify: `:app:assembleDebug` + Compose tests
+- [ ] **Room real migrations** (M) — v4 schema is exported under `app/schemas`. Write an explicit migration for the next schema bump and stop `fallbackToDestructiveMigration(dropAllTables = true)`. · verify: migration test (Robolectric, else `androidTest`)
 
 ## Next
 
-- [ ] **Room real migrations** (M) — v4 schema is exported under `app/schemas`. Write an explicit migration for the next schema bump and stop `fallbackToDestructiveMigration(dropAllTables = true)`. · verify: migration test (Robolectric, else `androidTest`)
 - [ ] **Signed release pipeline in `release.yml`** (M, needs repo secrets) — `signingConfigs.release` already reads `KEYSTORE_PATH`/`STORE_PASSWORD`/`KEY_PASSWORD`/`KEY_ALIAS`, but the workflow only builds and publishes the debug APK. When secrets exist: decode base64 keystore, run `:app:assembleRelease`, `apksigner verify`, publish `RepoPulse-<tag>.apk`; otherwise keep the current debug path. Update README + AGENTS.md. · verify: release workflow run + artifact signature check
 - [ ] **R8 minified release build** (M) — `isMinifyEnabled = false` today. Enable R8 + resource shrinking with keep rules for Retrofit/Moshi/Glance/WorkManager receivers; depends on the signed release item. · verify: `:app:assembleRelease`, then smoke-test on device
 
@@ -39,3 +38,4 @@
 - [x] CI run jobs and failed-step breakdown on the workflow run sheet.
 - [x] Test seams: configurable API base URLs, MockWebServer/Room DAO/Compose suites, and exported v4 Room schema (60 unit tests).
 - [x] Versioned backup/restore v2 with SAF file picker: watchlist, saved filters, and non-secret prefs; v1 clipboard imports still work; GitHub token is never exported.
+- [x] Localization foundation for navigation, Watchlist, Discover, and Settings: English default plus `values-de`, stable `testTag`s. CI, Stars, item detail, and alerts still use hardcoded English.
