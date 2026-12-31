@@ -331,22 +331,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     $body = $header
   }
 
-  $normalized = $body -replace "`r`n", "`n"
+  $normalized = ($body -replace "`r`n", "`n").TrimEnd() + "`n"
   if ($normalized -notmatch '(?m)^## \[Unreleased\]\s*$') {
     if ($normalized -match '(?m)^# Changelog\s*$') {
       $normalized = $normalized.TrimEnd() + "`n`n## [Unreleased]`n"
     } else {
-      $normalized = $header.TrimEnd() + "`n`n" + $normalized.TrimStart()
+      $normalized = ($header.TrimEnd() + "`n`n" + $normalized.TrimStart()).TrimEnd() + "`n"
     }
   }
 
   $sectionNorm = ($Section -replace "`r`n", "`n").Trim()
-  $pattern = '(?m)^## \[Unreleased\]\s*\n'
+  $pattern = '(?m)^## \[Unreleased\]\s*$'
   if ($normalized -notmatch $pattern) {
     throw 'CHANGELOG.md is missing a ## [Unreleased] heading.'
   }
 
-  $replacement = "## [Unreleased]`n`n$sectionNorm`n`n"
+  $replacement = "## [Unreleased]`n`n$sectionNorm`n"
   $updated = [regex]::Replace($normalized, $pattern, $replacement, 1)
   return $updated.TrimEnd() + "`n"
 }
