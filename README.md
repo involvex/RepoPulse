@@ -49,11 +49,24 @@ Java 21 is required for Robolectric SDK 36 unit tests.
 ```
 .\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleRelease
 ```
+
+Release builds minify and shrink resources with R8. Without release signing secrets, `assembleRelease` produces an unsigned APK. To smoke-test a minified build on device, sign it with the committed debug keystore:
+
+```
+$env:KEYSTORE_PATH = "debug.keystore"
+$env:STORE_PASSWORD = "android"
+$env:KEY_PASSWORD = "android"
+$env:KEY_ALIAS = "androiddebugkey"
+.\gradlew.bat :app:assembleRelease
+```
+
+That debug-signed minified APK updates an existing debug install in place. It does not match the future upload-key signed release.
 
 ## CI
 
-Pushes to `main` and pull requests run [`.github/workflows/ci.yml`](.github/workflows/ci.yml): unit tests and a debug APK.
+Pushes to `main` and pull requests run [`.github/workflows/ci.yml`](.github/workflows/ci.yml): unit tests, a debug APK, and an unsigned minified release APK. CI also uploads the R8 `mapping.txt` so release stack traces can be deobfuscated.
 
 ## Releases
 

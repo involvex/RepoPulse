@@ -4,7 +4,7 @@
 
 ## Now
 
-- [ ] **R8 minified release build** (M) — `isMinifyEnabled = false` today. Enable R8 + resource shrinking with keep rules for Retrofit/Moshi/Glance/WorkManager receivers; depends on the signed release item. · verify: `:app:assembleRelease`, then smoke-test on device
+(none)
 
 ## Next
 
@@ -39,3 +39,4 @@
 - [x] Explicit Room migrations 1→2→3→4 in `Migrations.kt` (no destructive fallback); exported schemas 1–4 under `app/schemas` with Robolectric `RoomMigrationTest` coverage, so schema upgrades keep local data.
 - [x] Signed release pipeline in `release.yml`: decode `ANDROID_KEYSTORE_BASE64`, run `:app:assembleRelease`, verify with `apksigner`, publish `RepoPulse-<tag>.apk`; debug APK fallback with a warning when the `ANDROID_*` secrets are absent, and opt-in Gradle signing so local/CI builds without secrets keep working.
 - [x] MIT `LICENSE` and a README download/install entry (GitHub Releases, one-time backup-and-reinstall when existing debug testers switch to a signed release).
+- [x] R8 minified release build: `isMinifyEnabled` and `isShrinkResources` with keep rules for Retrofit/Moshi/Glance/WorkManager. CI assembles unsigned `:app:assembleRelease` and uploads `mapping.txt`. GitHub Releases still publish the debug-fallback APK until the `ANDROID_*` signing secrets are set; signed minified APKs ship automatically once those secrets exist. Device smoke of a minified APK uses the committed debug keystore.
