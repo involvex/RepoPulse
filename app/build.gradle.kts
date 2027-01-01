@@ -57,7 +57,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Unsigned when no release keystore is configured (local/CI without secrets);
       // signed when the release workflow provides the keystore and passwords.

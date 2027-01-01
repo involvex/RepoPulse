@@ -4,6 +4,7 @@
 - Unit tests: `.\gradlew.bat :app:testDebugUnitTest` (Java 21 required for Robolectric SDK 36)
 - Debug APK: `.\gradlew.bat :app:assembleDebug`
 - Combined: `.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug`
+- Minified release APK: `.\gradlew.bat :app:assembleRelease`
 - GitHub CI: `.github/workflows/ci.yml` (PRs, `main`, dispatch)
 - GitHub Release: `.github/workflows/release.yml` (tag push or dispatch; publishes a signed release APK when the `ANDROID_*` signing secrets are set, otherwise a debug APK fallback)
 - Release cut: `.\release.ps1 -Bump Minor` or `.\release.ps1 -Version 1.2.0` (`-DryRun` / `-SkipTests`; tags match `app/build.gradle.kts` versionName)
@@ -40,10 +41,11 @@
 - Unmatched share text is ignored; `MainActivity` is `singleTop`, so shares and shortcuts also arrive in `onNewIntent`
 - CI jobs load when the run sheet opens and are not cached in Room; rate-limit and network errors stay on the sheet
 - Backup export never writes token cipher, IV, or username; Robolectric restore tests seed undecryptable ciphertext and assert those values are absent from the JSON
+- Release builds minify with R8 (`isMinifyEnabled` + `isShrinkResources`). CI runs unsigned `:app:assembleRelease` and uploads `mapping.txt`. A debug-signed minified APK for device smoke uses `KEYSTORE_PATH=debug.keystore`, `STORE_PASSWORD=android`, `KEY_PASSWORD=android`, `KEY_ALIAS=androiddebugkey`. GitHub Releases stay on the debug fallback until the `ANDROID_*` secrets are set
 
 ## Current work
 - See `ROADMAP.md` for the next items under `## Now`.
-- Real-user update prep (explicit Room migrations, signed release APKs, MIT `LICENSE`, download/install docs) is on `cursor/real-user-updates-c12c`.
+- R8 minified release build is on `cursor/r8-minified-release-77f3`.
 
 ## Learned preferences
 - Do not run adb install/start from agent sessions; the user installs on device
